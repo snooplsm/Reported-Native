@@ -20,6 +20,7 @@ final class ComposerViewModel: ObservableObject, UdfStore {
         onPersistDraft: { [weak self] in self?.persistDraft() }
     )
     private var remoteConfigObserver: NSObjectProtocol?
+    private let submissionDependencies: ComposerSubmissionDependencies
     private let maxSubmissionMediaCount = 3
     private let maxSubmissionVideoCount = 1
     private let philadelphiaSubmissionMediaCount = 2
@@ -33,7 +34,9 @@ final class ComposerViewModel: ObservableObject, UdfStore {
         max(0, (state.isPhiladelphiaSubmission ? philadelphiaSubmissionMediaCount : maxSubmissionMediaCount) - mediaItems.count)
     }
 
-    init() {
+    init(initialState: ComposerState = ComposerState(), submissionDependencies: ComposerSubmissionDependencies = ComposerSubmissionDependencies()) {
+        self.state = initialState
+        self.submissionDependencies = submissionDependencies
         remoteConfigObserver = NotificationCenter.default.addObserver(
             forName: .reportedRemoteConfigUpdated,
             object: nil,
@@ -690,7 +693,7 @@ final class ComposerViewModel: ObservableObject, UdfStore {
     private func persistDraft() {
         let draft = makeComposerReportDraft(from: state)
         Task {
-            try? await SharedBridge.shared.container.saveDraftUseCase.execute(draft: draft)
+            try? await submissionDependencies.saveDraft(draft)
         }
     }
 
@@ -743,6 +746,10 @@ final class ComposerViewModel: ObservableObject, UdfStore {
     }
 
     func submit() {
+        guard !RemoteConfigOverrides.shared.readOnly else {
+            state.error = RemoteConfigOverrides.shared.readOnlyMessage
+            return
+        }
         print("ReportedSubmit: submit requested; validating")
         guard prepareSubmit() else { return }
         state.loading = true
@@ -774,19 +781,19 @@ final class ComposerViewModel: ObservableObject, UdfStore {
         Task {
             var failureReport = baseFailureReport
             do {
-                if let session = try await SharedBridge.shared.container.loadSessionUseCase.execute() {
+                if let session = try await submissionDependencies.loadSession() {
                     try session.requireReportContact(plate: state.plate, isPhiladelphia: philadelphiaDetails != nil)
                 }
                 await MainActor.run {
                     state.submitProgress = 0.02
                     state.submitMessage = "Uploading media"
                 }
-                let mediaFiles = try await uploadComposerMediaForSubmission(
+                let mediaFiles = try await submissionDependencies.uploadMedia(
                     submittedMedia,
-                    isPhiladelphiaSubmission: philadelphiaDetails != nil,
-                    philadelphiaMediaCount: philadelphiaSubmissionMediaCount,
-                    videoMessage: philadelphiaSubmissionVideoMessage,
-                    mediaMessage: philadelphiaSubmissionMediaMessage
+                    philadelphiaDetails != nil,
+                    philadelphiaSubmissionMediaCount,
+                    philadelphiaSubmissionVideoMessage,
+                    philadelphiaSubmissionMediaMessage
                 ) { progress, message in
                     await MainActor.run {
                         self.state.submitProgress = progress
@@ -834,14 +841,14 @@ final class ComposerViewModel: ObservableObject, UdfStore {
                     state.submitProgress = 0.88
                     state.submitMessage = "Submitting report"
                 }
-                let submittedObjectId = try await SharedBridge.shared.container.submitReportUseCase.execute(command: command)
+                let submittedObjectId = try await submissionDependencies.submitReport(command)
                 print("ReportedSubmit: Parse submission complete; cleaning local media")
                 await MainActor.run {
                     state.submitProgress = 0.96
                     state.submitMessage = "Cleaning up"
                 }
-                IOSMediaScannerSettings.markSubmittedAutoReportMediaURLs(submittedMedia.map(\.fileURL))
-                PersistentMediaStore.deleteStoredMedia(submittedMediaURLs)
+                submissionDependencies.cleanupMedia(submittedMedia, submittedMediaURLs)
+                if submissionDependencies.recordAnalytics {
                 ReportedAnalytics.logSubmitReport(
                     county: submitCounty,
                     plateRegion: submitPlateRegion,
@@ -850,10 +857,11 @@ final class ComposerViewModel: ObservableObject, UdfStore {
                     hasVideo: submitHasVideo,
                     mediaToSubmitMillis: state.mediaToSubmitMillis
                 )
+                }
                 print("ReportedSubmit: submit flow finished successfully")
                 await completeComposerSubmission(
                     objectId: submittedObjectId,
-                    clearDraft: { try await SharedBridge.shared.container.clearDraftUseCase.execute() },
+                    clearDraft: { try await self.submissionDependencies.clearDraft() },
                     publish: { freshState, objectId in
                         self.state = freshState
                         self.submittedReportObjectId = objectId
@@ -861,7 +869,8 @@ final class ComposerViewModel: ObservableObject, UdfStore {
                 )
             } catch {
                 print("ReportedSubmit: submit flow failed \(error)")
-                let failedSession = try? await SharedBridge.shared.container.loadSessionUseCase.execute()
+                if submissionDependencies.recordAnalytics {
+                let failedSession = try? await submissionDependencies.loadSession()
                 ReportedAnalytics.logSubmitReportFailed(
                     surface: "new_report",
                     stage: state.stage == .verify ? "verify" : "pick_media",
@@ -873,10 +882,13 @@ final class ComposerViewModel: ObservableObject, UdfStore {
                     session: failedSession,
                     report: failureReport
                 )
+                }
                 state.loading = false
                 state.submitProgress = nil
                 state.submitMessage = nil
-                state.error = ReportedAnalytics.userFacingSubmitFailureMessage(for: error)
+                state.error = RemoteConfigOverrides.shared.readOnly
+                    ? RemoteConfigOverrides.shared.readOnlyMessage
+                    : ReportedAnalytics.userFacingSubmitFailureMessage(for: error)
             }
         }
     }

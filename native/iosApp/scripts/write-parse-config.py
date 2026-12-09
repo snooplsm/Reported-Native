@@ -17,6 +17,13 @@ def configuration(environ, local_text):
         if not value:
             raise ValueError(f"Set {key} in the environment or native/local.properties")
         values[key] = value
+    if environ.get("CONFIGURATION", "").lower() == "debug":
+        values["REPORTED_PARSE_SERVER_URL"] = environ.get(
+            "REPORTED_DEBUG_PARSE_SERVER_URL",
+            local.get("REPORTED_DEBUG_PARSE_SERVER_URL", "https://testparse.rprtd.app/parse"),
+        ).strip()
+        if not values["REPORTED_PARSE_SERVER_URL"]:
+            raise ValueError("REPORTED_DEBUG_PARSE_SERVER_URL must not be blank")
     return values
 
 

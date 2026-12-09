@@ -74,6 +74,8 @@ struct ComplaintInferenceResult {
     let complaintId: String
     let confidence: Float
     let accepted: Bool
+    var bikeLaneConfidence: Float = 0
+    var crosswalkConfidence: Float = 0
 }
 
 struct PlateCrop {
@@ -716,7 +718,9 @@ final class NativeAlprEngine {
         return ComplaintInferenceResult(
             complaintId: best.label == complaintClassBlockedBikeLane ? "Z8vjWz8uYr" : "GzRxlMN1vl",
             confidence: best.score,
-            accepted: best.score >= complaintDetectionThreshold
+            accepted: best.score >= complaintDetectionThreshold,
+            bikeLaneConfidence: bikeLaneScore ?? 0,
+            crosswalkConfidence: crosswalkScore ?? 0
         )
     }
 

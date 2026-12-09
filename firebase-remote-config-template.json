@@ -1,5 +1,15 @@
 {
   "parameters": {
+    "reported_media_upload_max_mb": {
+      "defaultValue": { "value": "20" },
+      "description": "Per-file mobile upload target in decimal MB (1–100). Larger images/videos are compressed locally; originals are retained.",
+      "valueType": "NUMBER"
+    },
+    "reported_read_only": {
+      "defaultValue": { "value": "false" },
+      "description": "Pause all mobile data writes and uploads while keeping report browsing available. Requires an app version with read-only support; enforce server-side too for older clients.",
+      "valueType": "BOOLEAN"
+    },
     "reported_api_base_url": {
       "defaultValue": {
         "value": "https://reported-stats.herokuapp.com/prod/"

@@ -6,8 +6,8 @@ IOS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 SCHEME="${SCHEME:-ReportediOS}"
 CONFIGURATION="${CONFIGURATION:-Release}"
-VERSION="${VERSION:-3.1.8}"
-BUILD_NUMBER="${BUILD_NUMBER:-62}"
+VERSION="${VERSION:-3.1.10}"
+BUILD_NUMBER="${BUILD_NUMBER:-64}"
 TEAM_ID="${TEAM_ID:-5GB9SD339W}"
 ARCHIVE_PATH="${ARCHIVE_PATH:-${IOS_DIR}/build/appstore/ReportediOS-${VERSION}-${BUILD_NUMBER}-${TEAM_ID}.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-${IOS_DIR}/build/appstore/export-${VERSION}-${BUILD_NUMBER}-${TEAM_ID}}"
@@ -26,7 +26,12 @@ xcodebuild \
   -destination "generic/platform=iOS" \
   -archivePath "${ARCHIVE_PATH}" \
   "${PROVISIONING_ARGS[@]}" \
+  MARKETING_VERSION="${VERSION}" CURRENT_PROJECT_VERSION="${BUILD_NUMBER}" \
   clean archive
+
+/usr/bin/python3 "${SCRIPT_DIR}/audit_archive_symbols.py" "${ARCHIVE_PATH}" \
+  --search-root "${IOS_DIR}/../shared/build" --search-root "${IOS_DIR}/../swift-packages" \
+  --search-root "${IOS_DIR}/../ios-derived-data/Build/Products" --copy > "${EXPORT_PATH}/symbols.json"
 
 xcodebuild \
   -exportArchive \

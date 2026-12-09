@@ -14,9 +14,12 @@ object RemoteConfigKeys {
     const val ENABLE_MEDIA_SCANNER = "reported_enable_media_scanner"
     const val ENABLE_OFFLINE_PHOTO_PROCESSING = "reported_enable_offline_photo_processing"
     const val SYSTEM_NOTICE = "system_notice"
+    const val READ_ONLY = "reported_read_only"
+    const val MEDIA_UPLOAD_MAX_MB = "reported_media_upload_max_mb"
 }
 
 object RemoteConfigDefaults {
+    const val MEDIA_UPLOAD_MAX_MB = 20L
     const val API_BASE_URL = "https://reported-stats.herokuapp.com/prod/"
     const val PARSE_SERVER_URL = "https://parseapi.back4app.com"
     const val SHOW_COMPLAINT_IMAGES = true
@@ -24,6 +27,7 @@ object RemoteConfigDefaults {
     const val ENABLE_MEDIA_SCANNER = false
     const val ENABLE_OFFLINE_PHOTO_PROCESSING = false
     const val SYSTEM_NOTICE = ""
+    const val READ_ONLY = false
 
     val complaintCategoriesJson: String
         get() = Json.encodeToString(
@@ -55,6 +59,13 @@ object RemoteConfigDefaults {
 }
 
 object RemoteConfigOverrides {
+    private var mediaUploadMaxMbOverride: Long? = null
+    val mediaUploadMaxBytes: Long
+        get() = (mediaUploadMaxMbOverride ?: RemoteConfigDefaults.MEDIA_UPLOAD_MAX_MB) * 1_000_000L
+
+    fun applyMediaUploadLimit(value: String?) {
+        mediaUploadMaxMbOverride = value?.trim()?.toLongOrNull()?.takeIf { it in 1..100 }
+    }
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -67,6 +78,17 @@ object RemoteConfigOverrides {
     private var enableMediaScannerOverride: Boolean? = null
     private var enableOfflinePhotoProcessingOverride: Boolean? = null
     private var systemNoticeOverride: String? = null
+    private var readOnlyOverride: Boolean? = null
+
+    val readOnly: Boolean
+        get() = readOnlyOverride ?: RemoteConfigDefaults.READ_ONLY
+
+    val readOnlyMessage: String
+        get() = "Reported is temporarily read-only. You can browse reports, but uploads and changes are paused. Please try again later."
+
+    fun requireWritable() {
+        check(!readOnly) { readOnlyMessage }
+    }
 
     var complaintCategories: List<ComplaintCategory>? = null
         private set
@@ -98,7 +120,8 @@ object RemoteConfigOverrides {
         enableLive: String? = null,
         enableMediaScanner: String? = null,
         enableOfflinePhotoProcessing: String? = null,
-        systemNotice: String? = null
+        systemNotice: String? = null,
+        readOnly: String? = null
     ) {
         apiBaseUrlOverride = apiBaseUrl?.trim()?.takeIf { it.isNotBlank() }
         parseServerUrlOverride = parseServerUrl?.trim()?.takeIf { it.isNotBlank() }
@@ -107,6 +130,7 @@ object RemoteConfigOverrides {
         enableMediaScannerOverride = parseBoolean(enableMediaScanner)
         enableOfflinePhotoProcessingOverride = parseBoolean(enableOfflinePhotoProcessing)
         systemNoticeOverride = systemNotice?.trim()?.takeIf { it.isNotBlank() }
+        readOnlyOverride = parseBoolean(readOnly)
         complaintCategories = parseComplaintCategories(complaintCategoriesJson)
         reportStatuses = parseReportStatuses(reportStatusesJson)
     }

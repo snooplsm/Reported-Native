@@ -22,11 +22,20 @@ enum NativeSocialAuth {
         guard let clientId = googleClientId(), !clientId.isEmpty else {
             throw SocialAuthError.missingConfiguration("Google sign-in needs CLIENT_ID in GoogleService-Info.plist.")
         }
+        guard let serverClientId = Bundle.main.object(forInfoDictionaryKey: "GIDServerClientID") as? String,
+              !serverClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw SocialAuthError.missingConfiguration("Google sign-in needs GIDServerClientID for backend authentication.")
+        }
         guard let presentingViewController = UIApplication.shared.reportedRootViewController else {
             throw SocialAuthError.missingPresenter
         }
 
-        GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientId)
+        // The iOS client controls the OAuth redirect; the server client controls
+        // the ID token audience validated by Parse (the same audience as Android).
+        GIDSignIn.sharedInstance.configuration = GIDConfiguration(
+            clientID: clientId,
+            serverClientID: serverClientId
+        )
         let result: GIDSignInResult = try await withCheckedThrowingContinuation { continuation in
             GIDSignIn.sharedInstance.signIn(withPresenting: presentingViewController) { result, error in
                 if let error {

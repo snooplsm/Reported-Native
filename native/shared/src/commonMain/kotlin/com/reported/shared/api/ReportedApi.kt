@@ -53,6 +53,7 @@ class ReportedApi(
     private val vehicleEnrichmentPolicy: VehicleEnrichmentPolicy = AlwaysAttemptVehicleEnrichmentPolicy,
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) {
+    val maskReview = com.reported.shared.reports.MaskReviewClient(client, sessionStore)
     suspend fun login(email: String, password: String): UserSession {
         val dto = client.get("${parseBaseUrl()}/login") {
             headers {
@@ -239,6 +240,7 @@ class ReportedApi(
     }
 
     suspend fun submitReport(command: SubmitReportCommand): String {
+        RemoteConfigOverrides.requireWritable()
         val session = sessionStore.read() ?: error("Not logged in")
         session.requireReportContact(command.plate, CityReportingRules.isPhiladelphiaReport(command.latitude, command.longitude, command.address))
         val enrichedReport = command.enrichForHireVehicleDetails()
@@ -263,6 +265,7 @@ class ReportedApi(
         enrichedReport.vehicleClassification?.let {
             saveVehicleClassification(it, submissionId, session.sessionToken)
         }
+        if (session.canBeSharedPublicly) maskReview.enqueue(submissionId, command.mediaFiles, session.objectId)
         return submissionId
     }
 
