@@ -1,0 +1,4 @@
+# Keep Mac/Unix build entry points executable after a Windows checkout/export.
+gradlew text eol=lf
+*.sh text eol=lf
+*.command text eol=lf
