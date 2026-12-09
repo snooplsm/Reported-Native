@@ -53,6 +53,16 @@ out of Git. Python 3.9 or newer is required. To reuse a download, pass
 
 ## Parse configuration
 
+### iOS media upload size
+
+Firebase Remote Config `reported_media_upload_max_mb` defaults to 20 decimal MB
+per file; valid integer values are 1–100. Larger photos use a bounded JPEG-quality
+search and dimension reduction, retaining supported capture EXIF/GPS metadata.
+Larger videos display a compression notice and search compatible export presets;
+the full duration, capture date, and location are retained. Originals are not
+modified. If an upload copy cannot fit safely, submission stops and keeps the draft.
+The parameter is included in the template; publishing it is a separate operation.
+
 ### Read-only maintenance mode
 
 Publish the Firebase Remote Config boolean `reported_read_only=true` to pause
