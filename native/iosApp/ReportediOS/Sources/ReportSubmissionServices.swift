@@ -15,6 +15,12 @@ struct ReportedSubmissionValidationError: LocalizedError {
 }
 
 enum ParseMediaUploader {
+    private static func requireWritable() throws {
+        guard !RemoteConfigOverrides.shared.readOnly else {
+            throw ReportedSubmissionValidationError(message: RemoteConfigOverrides.shared.readOnlyMessage)
+        }
+    }
+
     struct UploadProgress {
         let completedBytes: Int64
         let totalBytes: Int64
@@ -55,7 +61,12 @@ enum ParseMediaUploader {
         onProgress: @escaping (UploadProgress) async -> Void
     ) async throws -> SubmitReportMediaFile? {
         guard let url = try await uploadUrl(media, index: index, totalFiles: totalFiles, onProgress: onProgress) else { return nil }
-        return SubmitReportMediaFile(url: url, isVideo: media.isVideo)
+        let inference = media.isVideo ? nil : await NativeAlprEngine.shared.inferComplaint(media: media)
+        let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        return SubmitReportMediaFile(url: url, isVideo: media.isVideo,
+            blockedBikeLaneConfidence: Double(inference?.bikeLaneConfidence ?? 0),
+            blockedCrosswalkConfidence: Double(inference?.crosswalkConfidence ?? 0),
+            modelVersion: "reported-complaint-onnx/native-" + appVersion)
     }
 
     private static func uploadUrl(
@@ -64,7 +75,19 @@ enum ParseMediaUploader {
         totalFiles: Int,
         onProgress: @escaping (UploadProgress) async -> Void
     ) async throws -> String? {
-        let payload = try await makePayload(for: media)
+        try requireWritable()
+        let session = try await SharedBridge.shared.container.loadSessionUseCase.execute()
+        let sessionToken = session?.sessionToken
+        guard let sessionToken, !sessionToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ReportedSubmissionValidationError(message: "Sign in again before uploading report media. Your report has been kept.")
+        }
+        let limit = RemoteConfigOverrides.shared.mediaUploadMaxBytes
+        let size = (try? media.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if media.isVideo && size > limit {
+            await onProgress(UploadProgress(completedBytes: 0, totalBytes: Int64(size), currentFileIndex: index, totalFiles: totalFiles,
+                message: "Video exceeds \(limit / 1_000_000) MB. Compressing a copy before upload; your original is unchanged."))
+        }
+        let payload = try await makePayload(for: media, limit: limit)
         let filename = sanitizeFilename(payload.filename)
         let encodedName = filename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? filename
         guard let uploadURL = URL(string: "\(parseBaseUrl())/files/\(encodedName)") else {
@@ -75,12 +98,7 @@ enum ParseMediaUploader {
             )
         }
 
-        var request = URLRequest(url: uploadURL)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 60
-        request.setValue(parseApplicationId(), forHTTPHeaderField: "X-Parse-Application-Id")
-        request.setValue(parseJavascriptKey(), forHTTPHeaderField: "X-Parse-JavaScript-Key")
-        request.setValue(payload.mimeType, forHTTPHeaderField: "Content-Type")
+        let request = try makeUploadRequest(url: uploadURL, mimeType: payload.mimeType, sessionToken: sessionToken)
 
         print("ReportedSubmit: uploading media \(index + 1)/\(totalFiles) name=\(filename) type=\(payload.mimeType) bytes=\(payload.data.count) compressed=\(payload.compressed)")
         let (responseData, response) = try await upload(
@@ -117,6 +135,7 @@ enum ParseMediaUploader {
         totalFiles: Int,
         onProgress: @escaping (UploadProgress) async -> Void
     ) async throws -> (Data, URLResponse) {
+        try requireWritable()
         let delegate = UploadProgressDelegate { sent, total in
             Task {
                 await onProgress(
@@ -154,11 +173,36 @@ enum ParseMediaUploader {
         }
     }
 
-    private static func makePayload(for media: ComposerState.SubmissionMedia) async throws -> UploadPayload {
+    static func makeUploadRequest(url: URL, mimeType: String, sessionToken: String?) throws -> URLRequest {
+        guard let sessionToken, !sessionToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ReportedSubmissionValidationError(message: "Sign in again before uploading report media. Your report has been kept.")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.setValue(parseApplicationId(), forHTTPHeaderField: "X-Parse-Application-Id")
+        request.setValue(parseJavascriptKey(), forHTTPHeaderField: "X-Parse-JavaScript-Key")
+        request.setValue(sessionToken, forHTTPHeaderField: "X-Parse-Session-Token")
+        request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        return request
+    }
+
+    private static func makePayload(for media: ComposerState.SubmissionMedia, limit: Int64) async throws -> UploadPayload {
+        let size = (try media.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if media.isVideo && size > limit {
+            let data = try await MediaUploadOptimizer.video(media.fileURL, limit: limit)
+            return UploadPayload(data: data, filename: media.fileURL.deletingPathExtension().lastPathComponent + ".mov", mimeType: "video/quicktime", compressed: true)
+        }
         let original = try await Task.detached(priority: .utility) {
             try Data(contentsOf: media.fileURL)
         }.value
         let rawName = media.displayName.isEmpty ? defaultFilename(for: media) : media.displayName
+        if !media.isVideo && original.count > limit {
+            let data = try await Task.detached(priority: .utility) {
+                try MediaUploadOptimizer.jpeg(original, limit: Int(limit))
+            }.value
+            return UploadPayload(data: data, filename: (rawName as NSString).deletingPathExtension + ".jpg", mimeType: "image/jpeg", compressed: true)
+        }
         guard !media.isVideo else {
             return UploadPayload(
                 data: original,
@@ -167,7 +211,11 @@ enum ParseMediaUploader {
                 compressed: false
             )
         }
-        return makeJpegPayload(original: original, rawName: rawName) ?? UploadPayload(
+        if let jpeg = makeJpegPayload(original: original, rawName: rawName), jpeg.data.count <= limit { return jpeg }
+        if original.count <= limit {
+            return UploadPayload(data: original, filename: rawName, mimeType: mimeType(for: media), compressed: false)
+        }
+        return UploadPayload(
             data: original,
             filename: rawName,
             mimeType: mimeType(for: media),

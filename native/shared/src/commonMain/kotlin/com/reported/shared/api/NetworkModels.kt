@@ -1,6 +1,7 @@
 package com.reported.shared.api
 
 import com.reported.shared.model.Address
+import com.reported.shared.model.Catalogs
 import com.reported.shared.model.ReportSummary
 import com.reported.shared.model.UserSession
 import kotlinx.serialization.SerialName
@@ -142,17 +143,26 @@ private fun JsonElement?.asStatusText(): String {
 private fun JsonElement?.asStatusCode(): Int? =
     when (this) {
         null -> null
-        is JsonPrimitive -> intOrNull ?: contentOrNull?.toIntOrNull()
-        is JsonObject -> this["sId"]?.jsonPrimitive?.intOrNull
-            ?: this["sId"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-            ?: this["id"]?.jsonPrimitive?.intOrNull
-            ?: this["id"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+        is JsonPrimitive -> contentOrNull?.statusCodeValue()
+        is JsonObject -> (this["sId"] as? JsonPrimitive)?.contentOrNull?.statusCodeValue()
+            ?: (this["id"] as? JsonPrimitive)?.contentOrNull?.statusCodeValue()
+            ?: listOf("key", "name", "text").firstNotNullOfOrNull { key ->
+                (this[key] as? JsonPrimitive)?.contentOrNull?.statusCodeValue()
+            }
         else -> null
     }
 
+private fun String.statusCodeValue(): Int? {
+    val normalized = trim()
+    return normalized.toIntOrNull() ?: Catalogs.defaultReportStatuses.firstOrNull {
+        it.key.equals(normalized, ignoreCase = true) || it.text.equals(normalized, ignoreCase = true)
+    }?.id
+}
+
 private fun String.asStatusLabel(): String =
     when (this) {
-        "0", "1" -> "Submitted"
+        "0" -> "Pending"
+        "1" -> "Submitted"
         "-3", "-2" -> "Processing"
         "-1" -> "Error Pending"
         "2" -> "Summons Issued"

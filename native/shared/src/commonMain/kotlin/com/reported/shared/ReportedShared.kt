@@ -58,6 +58,7 @@ class ReportedShared(
     private val sessionStore = SettingsSessionStore(json)
     private val client = HttpClient(platformEngineFactory()) {
         expectSuccess = true
+        install(com.reported.shared.api.ReadOnlyRequestGuard)
         install(ContentNegotiation) {
             json(json)
         }
@@ -82,6 +83,7 @@ class ReportedShared(
     )
     private val authRepository = AuthRepository(api = api, sessionStore = sessionStore)
     private val reportsRepository = ReportsRepository(api = api)
+    val maskReview = api.maskReview
     private val draftRepository = DraftRepository(json = json)
     private val submittedPlateRepository = SubmittedPlateRepository()
     private val appThemePreferencesRepository = AppThemePreferencesRepository()

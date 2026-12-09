@@ -14,8 +14,7 @@ packages:
     url: https://github.com/google/GoogleSignIn-iOS
     from: 8.0.0
   onnxruntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager
-    from: 1.24.2
+    path: Packages/OnnxRuntime
   LiteRTLM:
     path: Packages/LiteRTLMSafe
 schemes:
@@ -24,6 +23,8 @@ schemes:
       targets:
         ReportediOS: all
     test:
+      environmentVariables:
+        REPORTED_TEST_PARSE_UPLOADS: $(REPORTED_TEST_PARSE_UPLOADS)
       targets:
         - ReportediOSTests
 targets:
@@ -38,6 +39,11 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.reported.reported.tests
+        SWIFT_VERSION: "5.10"
+        DEVELOPMENT_TEAM: 5GB9SD339W
+        FRAMEWORK_SEARCH_PATHS:
+          - $(inherited)
+          - $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
   ReportediOS:
     type: application
     platform: iOS
@@ -51,6 +57,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         GIDClientID: 131272311428-4jjr2un9bb6stj1pbvpd9a73qnp64hvh.apps.googleusercontent.com
+        GIDServerClientID: 131272311428-b58gmcm6ucc0v0acooeic2c748bb6odh.apps.googleusercontent.com
         NSPhotoLibraryUsageDescription: Reported uses your photo library to attach report media, read photo time and location metadata, and run optional on-device infraction detection.
         NSPhotoLibraryAddUsageDescription: Reported may save temporary report media generated while preparing a submission.
         NSMicrophoneUsageDescription: Reported uses the microphone when you choose to talk through report fields.
@@ -87,16 +94,18 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 5GB9SD339W
-        MARKETING_VERSION: 3.1.8
-        CURRENT_PROJECT_VERSION: 62
+        MARKETING_VERSION: 3.1.10
+        CURRENT_PROJECT_VERSION: 64
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
         FRAMEWORK_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
     dependencies:
       - framework: ../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/SharedCore.framework
-        embed: true
-        codeSign: true
+        # Kotlin builds a static framework: link it into the app, never embed it.
+        # Embedding makes Xcode synthesize a useless dylib with no separate dSYM.
+        embed: false
+        codeSign: false
       - package: Firebase
         product: FirebaseAnalytics
       - package: Firebase
@@ -130,7 +139,10 @@ targets:
           - $(DERIVED_FILE_DIR)/SharedCoreBuild.stamp
         script: |
           set -eu
-          export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+          if [ -z "${JAVA_HOME:-}" ]; then
+            JAVA_HOME=$(/usr/libexec/java_home -v 21 2>/dev/null) || JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+            export JAVA_HOME
+          fi
           cd "$SRCROOT/.."
           ./gradlew :shared:embedAndSignAppleFrameworkForXcode --no-daemon
           touch "${DERIVED_FILE_DIR}/SharedCoreBuild.stamp"
@@ -184,5 +196,5 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 5GB9SD339W
-        MARKETING_VERSION: 3.1.8
-        CURRENT_PROJECT_VERSION: 62
+        MARKETING_VERSION: 3.1.10
+        CURRENT_PROJECT_VERSION: 64

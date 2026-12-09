@@ -80,6 +80,7 @@ struct MainShellView: View {
     @State private var submittedSnackbarObjectId: String?
     @State private var pendingOpenReportObjectId: String?
     @State private var systemNotice = RemoteConfigOverrides.shared.systemNotice
+    @State private var readOnly = RemoteConfigOverrides.shared.readOnly
     @State private var dismissedSystemNotice = UserDefaults.standard.string(forKey: dismissedSystemNoticeKey) ?? ""
     @GestureState private var navigationDragTranslation: CGFloat = 0
 
@@ -178,6 +179,15 @@ struct MainShellView: View {
                 reportOwnsToolbar: reportOwnsToolbar,
                 profileLogoutUsesToolbar: profileLogoutUsesToolbar
             )
+            if readOnly {
+                Text(RemoteConfigOverrides.shared.readOnlyMessage)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
             if let notice = visibleSystemNotice {
                 SystemNoticeBanner(message: notice) {
                     dismissSystemNotice(notice)
@@ -207,6 +217,7 @@ struct MainShellView: View {
 
     private func refreshSystemNotice() {
         systemNotice = RemoteConfigOverrides.shared.systemNotice
+        readOnly = RemoteConfigOverrides.shared.readOnly
     }
 
     private func dismissSystemNotice(_ notice: String) {

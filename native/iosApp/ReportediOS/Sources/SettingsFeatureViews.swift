@@ -112,12 +112,14 @@ struct SettingsScreen: View {
     @StateObject private var viewModel = ProfileViewModel()
     @StateObject private var settingsViewModel = SettingsFeatureViewModel()
     let onThemeModeSelected: (AppThemeMode) -> Void
+    @State private var showMaskReview = false
 
     var body: some View {
         GeometryReader { geometry in
             let isLandscape = currentInterfaceIsLandscape(fallbackSize: geometry.size)
             ScrollView {
                 ScreenCard {
+                    Button("Review public photos") { showMaskReview = true }
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Appearance")
                             .font(.headline)
@@ -194,6 +196,7 @@ struct SettingsScreen: View {
             viewModel.onAction(.load)
             settingsViewModel.onAction(.load)
         }
+        .fullScreenCover(isPresented: $showMaskReview) { MaskReviewScreen() }
         .onReceive(NotificationCenter.default.publisher(for: .reportedRemoteConfigUpdated)) { _ in
             settingsViewModel.onAction(.remoteConfigUpdated)
         }

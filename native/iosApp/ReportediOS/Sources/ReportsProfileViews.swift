@@ -40,7 +40,11 @@ struct ReportsScreen: View {
                 )
             }
             .onAppear {
-                openSubmittedReport(openReportObjectId)
+                if let objectId = openReportObjectId, !objectId.isEmpty {
+                    openSubmittedReport(objectId)
+                } else if viewModel.mode == nil {
+                    viewModel.onAction(.listChosen)
+                }
             }
             .onChange(of: openReportObjectId) { _, objectId in
                 openSubmittedReport(objectId)
@@ -54,7 +58,7 @@ struct ReportsScreen: View {
                 presenting: pendingDeleteReport
             ) { report in
                 Button("Delete report", role: .destructive) {
-                    viewModel.onAction(.reportDeleted(report))
+                    viewModel.onAction(.reportDeleted(viewModel.reportDetails[report.objectId] ?? report))
                     pendingDeleteReport = nil
                 }
                 Button("Cancel", role: .cancel) {
@@ -133,8 +137,6 @@ struct ReportsModeSection: View {
 
     var body: some View {
         Section {
-            Text("Choose how you want to pull your reports. We will not load the list until you ask.")
-                .foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 SecondaryButton(title: "Search") { viewModel.onAction(.searchChosen) }
                 PrimaryButton(title: "List") { viewModel.onAction(.listChosen) }
@@ -234,14 +236,14 @@ struct ReportSummaryRow: View {
             .buttonStyle(.plain)
             if isExpanded {
                 reportDetail
-                if report.canDelete {
-                    Button(
-                        isDeleting ? reportedLocalized("Deleting...") : reportedLocalized("Delete report"),
-                        role: .destructive,
-                        action: onDelete
-                    )
-                        .disabled(isDeleting)
-                }
+            }
+            if detail.canDelete {
+                Button(
+                    isDeleting ? reportedLocalized("Deleting...") : reportedLocalized("Delete report"),
+                    role: .destructive,
+                    action: onDelete
+                )
+                .disabled(isDeleting)
             }
         }
         .padding(.vertical, 8)

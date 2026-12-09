@@ -277,5 +277,8 @@ data class SubmitReportCommand(
 
 data class SubmitReportMediaFile(
     val url: String,
-    val isVideo: Boolean = false
+    val isVideo: Boolean = false,
+    val blockedBikeLaneConfidence: Double = 0.0,
+    val blockedCrosswalkConfidence: Double = 0.0,
+    val modelVersion: String = ""
 )

@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.orgJetbrainsKotlinPluginSerialization)
 }
 
+// Keep Kotlin metadata archive paths valid on Windows as well as macOS.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
+    compilerOptions.moduleName.set("reported_shared")
+}
+
 if (tasks.findByName("prepareKotlinBuildScriptModel") == null) {
     tasks.register("prepareKotlinBuildScriptModel")
 }
@@ -42,6 +47,8 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.ktorClientMock)
+            implementation(libs.kotlinxCoroutinesTest)
         }
         androidMain.dependencies {
             implementation(libs.ktorClientOkhttp)

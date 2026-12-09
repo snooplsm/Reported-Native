@@ -32,14 +32,41 @@ From this directory:
 
 ```sh
 cd iosApp
+python3 scripts/prepare-onnxruntime.py
 xcodegen generate
 open ReportediOS.xcodeproj
 ```
 
 Select the `ReportediOS` scheme and an installed simulator, then Run. Xcode resolves Swift packages and builds the shared Kotlin framework. Physical-device and distribution builds require your own Apple signing setup.
 Regenerate the Xcode project after changing `project.yml`.
+Keep code signing enabled for simulator builds (ad-hoc identity `-` works from
+`xcodebuild`). Do not use `CODE_SIGNING_ALLOWED=NO`: it strips the keychain
+entitlements needed by Google sign-in, Firebase installations, and saved sessions,
+causing Security error `-34018` even though the app launches.
+
+The iOS ONNX Runtime is pinned to 1.32.0. The iOS preparation step
+verifies Microsoft's NuGet binary against its published SHA-512 and downloads
+matching Objective-C bindings from the pinned official release commit. It avoids
+the unavailable upstream Swift-package repository and keeps generated dependencies
+out of Git. Python 3.9 or newer is required. To reuse a download, pass
+`--nuget /path/to/microsoft.ml.onnxruntime.1.32.0.nupkg`.
 
 ## Parse configuration
+
+### Read-only maintenance mode
+
+Publish the Firebase Remote Config boolean `reported_read_only=true` to pause
+iOS uploads, submissions, account creation/social sign-in, profile/report edits,
+deletes, and background mask-review writes. Report browsing and password sign-in
+remain available. iOS displays a persistent notice; local drafts are retained.
+The shared API also guards writes, but Android's native uploader and Remote Config
+activation require the separate Android maintenance-mode changes.
+Set it back to `false` to resume writes (the bundled default is `false`).
+Real-time Remote Config listeners activate updates while the app is running;
+otherwise the last activated value is used until a successful fetch. The Firebase
+Remote Config Realtime API must be enabled. Already-sent requests cannot be undone.
+This requires an updated mobile build and is not a server security boundary:
+enforce maintenance on the backend as well to cover older apps and other clients.
 
 Set these environment variables before running Gradle or `xcodebuild`:
 
@@ -53,6 +80,21 @@ For local development, both builds also read these names as `NAME=value` entries
 in ignored `native/local.properties`. Environment variables take precedence.
 Android additionally supports Gradle properties. Missing or blank settings fail
 the build. CI should supply all three environment variables.
+
+Android debug builds use `REPORTED_DEBUG_PARSE_SERVER_URL` (default
+`https://testparse.rprtd.app/parse`) instead of the production Parse URL, even when
+Firebase has an activated URL override. HTTPS is required; the previous local HTTP
+exception has been removed. The server must accept the configured Parse client
+credentials. Release builds keep the production URL and Firebase behavior.
+Debug builds use the original `REPORTED_PARSE_APPLICATION_ID` and
+`REPORTED_PARSE_JAVASCRIPT_KEY`, matching release credentials; only the server URL
+is overridden for testing. The test server must accept those client credentials.
+
+iOS Debug builds use the same HTTPS test URL (or `REPORTED_DEBUG_PARSE_SERVER_URL`
+from the environment/local properties), retain the original Parse application ID
+and client key, and ignore Firebase's Parse URL override. Release builds retain
+the production settings. Validate configuration with
+`python -m unittest discover -s iosApp/scripts -p test_parse_config.py`.
 
 iOS generates `ParseConfig.plist` inside the built app; runtime environment
 variables can override it when launching from Xcode. After changing `project.yml`,
