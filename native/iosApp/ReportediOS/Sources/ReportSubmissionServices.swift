@@ -189,6 +189,7 @@ enum ParseMediaUploader {
 
     private static func makePayload(for media: ComposerState.SubmissionMedia, limit: Int64) async throws -> UploadPayload {
         let size = (try media.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if !media.isVideo { try CompressionStorage.requireSpace(inputBytes: Int64(size)) }
         if media.isVideo && size > limit {
             let data = try await MediaUploadOptimizer.video(media.fileURL, limit: limit)
             return UploadPayload(data: data, filename: media.fileURL.deletingPathExtension().lastPathComponent + ".mov", mimeType: "video/quicktime", compressed: true)
