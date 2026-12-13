@@ -282,6 +282,12 @@ fun ReportedAndroidApp(sessionViewModel: SessionViewModel = viewModel()) {
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
+                            if (remoteConfigSnapshot.readOnly) {
+                                SystemNoticeBanner(
+                                    message = com.reported.shared.model.RemoteConfigOverrides.readOnlyMessage,
+                                    onDismiss = null
+                                )
+                            }
                             visibleSystemNotice?.let { notice ->
                                 SystemNoticeBanner(
                                     message = notice,
@@ -479,7 +485,7 @@ private fun StartupLoadingScreen() {
 @Composable
 private fun SystemNoticeBanner(
     message: String,
-    onDismiss: () -> Unit
+    onDismiss: (() -> Unit)?
 ) {
     Surface(
         modifier = Modifier
@@ -508,7 +514,7 @@ private fun SystemNoticeBanner(
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
-            IconButton(onClick = onDismiss) {
+            if (onDismiss != null) IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.system_notice_dismiss),

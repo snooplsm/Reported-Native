@@ -213,7 +213,9 @@ internal data class LiveFrameDetectionResult(
 internal data class ComplaintInferenceResult(
     val complaintId: String,
     val confidence: Float,
-    val accepted: Boolean
+    val accepted: Boolean,
+    val bikeLaneConfidence: Float = 0f,
+    val crosswalkConfidence: Float = 0f
 )
 
 internal object NativeAlprEngine {
