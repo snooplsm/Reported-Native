@@ -180,6 +180,11 @@ fun SettingsScreen(
     vm: ProfileViewModel = viewModel(),
     settingsViewModel: SettingsViewModel = viewModel()
 ) {
+    var showMaskReview by remember { mutableStateOf(false) }
+    if (showMaskReview) {
+        com.reported.nativeandroid.review.MaskReviewScreen(onClose = { showMaskReview = false })
+        return
+    }
     val state by vm.state.collectAsState()
     val settingsState by settingsViewModel.state.collectAsState()
     val uriHandler = LocalUriHandler.current
@@ -234,6 +239,11 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 9.dp, end = 9.dp, top = 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                TextButton(onClick = { showMaskReview = true }) {
+                    Text(stringResource(R.string.review_photos))
+                }
+            }
             item {
                 ScreenSection(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)

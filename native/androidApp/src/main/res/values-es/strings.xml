@@ -154,4 +154,11 @@
     <string name="tutorial_private_media_title">Análisis privado de fotos y videos</string>
     <string name="tutorial_scanner_available_body">Reported puede analizar el contenido que elijas o compartas con la app. El análisis de la biblioteca en segundo plano solo está disponible en versiones de depuración para pruebas y está desactivado de forma predeterminada.</string>
     <string name="tutorial_picker_body">Reported usa el selector privado y la hoja Compartir. Elige o comparte una foto cuando quieras analizarla; no conservamos acceso amplio a tu fototeca.</string>
+    <string name="review_photos">Revisar fotos públicas</string>
+    <string name="review_refresh">Actualizar</string>
+    <string name="review_bike_lane">Ciclovía bloqueada</string>
+    <string name="review_crosswalk">Cruce bloqueado</string>
+    <string name="review_save">Guardar anotación</string>
+    <string name="review_empty">No hay fotos para revisar.</string>
+    <string name="review_more">Más fotos</string>
 </resources>

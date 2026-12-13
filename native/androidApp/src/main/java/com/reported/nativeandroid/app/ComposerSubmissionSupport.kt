@@ -39,7 +39,7 @@ private suspend fun uploadParseMedia(
             .coerceIn(0f, 1f)
         onProgress(
             overall * 0.82f,
-            "$messagePrefix (${(progress.fraction * 100).toInt()}%)"
+            if (progress.message.startsWith("Video exceeds") || progress.message.startsWith("Compressing video")) progress.message else "$messagePrefix (${(progress.fraction * 100).toInt()}%)"
         )
     }
 

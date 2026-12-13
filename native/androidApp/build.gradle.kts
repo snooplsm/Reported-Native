@@ -62,6 +62,7 @@ val googleServerClientId = configuredGoogleServerClientId
 val appleClientId = readConfigValue("REPORTED_APPLE_CLIENT_ID")
 val appleRedirectUri = readConfigValue("REPORTED_APPLE_REDIRECT_URI", "reported://oauth/apple")
 val parseServerUrl = readConfigValue("REPORTED_PARSE_SERVER_URL").also { require(it.isNotBlank()) { "Set REPORTED_PARSE_SERVER_URL in the environment or native/local.properties" } }
+val debugParseServerUrl = readConfigValue("REPORTED_DEBUG_PARSE_SERVER_URL", "https://testparse.rprtd.app/parse")
 val parseApplicationId = readConfigValue("REPORTED_PARSE_APPLICATION_ID").also { require(it.isNotBlank()) { "Set REPORTED_PARSE_APPLICATION_ID in the environment or native/local.properties" } }
 val parseJavascriptKey = readConfigValue("REPORTED_PARSE_JAVASCRIPT_KEY").also { require(it.isNotBlank()) { "Set REPORTED_PARSE_JAVASCRIPT_KEY in the environment or native/local.properties" } }
 val philadelphiaAisGatekeeperKey = readConfigValue("REPORTED_PHILADELPHIA_AIS_GATEKEEPER_KEY")
@@ -82,6 +83,7 @@ android {
 
     defaultConfig {
         applicationId = "cab.reported.nyc"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = providers.gradleProperty("reported.minSdk").get().toInt()
         targetSdk = providers.gradleProperty("reported.targetSdk").get().toInt()
         versionCode = providers.gradleProperty("reported.versionCode").get().toInt()
@@ -112,6 +114,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("String", "PARSE_SERVER_URL", "\"$debugParseServerUrl\"")
             if (hasReleaseSigningConfig) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -197,6 +200,8 @@ dependencies {
     val composeBom = platform(libs.composeBom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 
     implementation(libs.coreKtx)
     implementation(libs.lifecycleRuntimeKtx)
@@ -219,6 +224,9 @@ dependencies {
     implementation(libs.exifinterface)
     implementation(libs.media3Exoplayer)
     implementation(libs.media3Ui)
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.media3:media3-effect:1.11.1")
+    implementation("androidx.media3:media3-inspector:1.11.1")
     implementation(libs.playServicesMaps)
     implementation(libs.googleid)
     implementation(libs.mapsCompose)

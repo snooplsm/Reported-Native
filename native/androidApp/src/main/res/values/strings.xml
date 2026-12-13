@@ -161,4 +161,11 @@
     <string name="tutorial_private_media_title">Private media checks</string>
     <string name="tutorial_scanner_available_body">Reported can scan media you choose or share with the app. Background library scanning is only available in debug builds for testing and is off by default.</string>
     <string name="tutorial_picker_body">Reported uses the privacy-preserving picker and Share sheet. Choose or share a photo when you want us to scan it; we do not keep broad access to your photo library.</string>
+    <string name="review_photos">Review public photos</string>
+    <string name="review_refresh">Refresh</string>
+    <string name="review_bike_lane">Blocked bike lane</string>
+    <string name="review_crosswalk">Blocked crosswalk</string>
+    <string name="review_save">Save annotation</string>
+    <string name="review_empty">No photos ready for review.</string>
+    <string name="review_more">More photos</string>
 </resources>

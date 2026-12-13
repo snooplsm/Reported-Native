@@ -275,7 +275,9 @@ internal fun detectComplaint(
                 ComplaintInferenceResult(
                     complaintId = complaint,
                     confidence = best.second,
-                    accepted = accepted
+                    accepted = accepted,
+                    bikeLaneConfidence = bikeLaneScore ?: 0f,
+                    crosswalkConfidence = crosswalkScore ?: 0f
                 ).also {
                     NativeAlprEngine.logOrtProfileOnce(session)
                 }

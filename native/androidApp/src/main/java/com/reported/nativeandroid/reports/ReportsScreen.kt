@@ -27,6 +27,8 @@ import com.reported.nativeandroid.R
 import com.reported.nativeandroid.app.ReportsMode
 import com.reported.nativeandroid.app.ReportsAction
 import com.reported.nativeandroid.app.ReportsViewModel
+import com.reported.nativeandroid.app.SubmissionMedia
+import com.reported.nativeandroid.screens.FullScreenMediaViewer
 import com.reported.nativeandroid.screens.LoginRequiredScreen
 import com.reported.nativeandroid.screens.MessageCard
 import com.reported.nativeandroid.screens.OccurredAtField
@@ -65,13 +67,18 @@ fun ReportsScreen(
     val state by vm.state.collectAsState()
     var expandedReports by remember { mutableStateOf(setOf<String>()) }
     var pendingDeleteReport by remember { mutableStateOf<ReportSummary?>(null) }
+    var selectedImage by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(openReportObjectId) {
-        val objectId = openReportObjectId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        expandedReports = expandedReports + objectId
-        vm.onAction(ReportsAction.ReportOpened(objectId))
-        onOpenedReport()
+        val objectId = openReportObjectId?.takeIf { it.isNotBlank() }
+        if (objectId != null) {
+            expandedReports = expandedReports + objectId
+            vm.onAction(ReportsAction.ReportOpened(objectId))
+            onOpenedReport()
+        } else if (vm.state.value.mode == null) {
+            vm.onAction(ReportsAction.ListChosen)
+        }
     }
 
     LaunchedEffect(listState, state.reports.size, state.hasMore, state.loadingMore, state.loading) {
@@ -90,6 +97,15 @@ fun ReportsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        selectedImage?.let { url ->
+            FullScreenMediaViewer(
+                media = SubmissionMedia(url, stringResource(R.string.reports_photo), "image/*", false),
+                plateCandidates = emptyList(),
+                selectedPlate = null,
+                onPlateCandidateConfirmed = {},
+                onDismiss = { selectedImage = null }
+            )
+        }
         pendingDeleteReport?.let { report ->
             AlertDialog(
                 onDismissRequest = { pendingDeleteReport = null },
@@ -144,11 +160,6 @@ fun ReportsScreen(
         ) {
             item {
                 ScreenSection {
-                    Text(
-                        stringResource(R.string.reports_intro),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -305,6 +316,7 @@ fun ReportsScreen(
                                             contentDescription = stringResource(R.string.reports_photo),
                                             modifier = Modifier
                                                 .size(112.dp)
+                                                .clickable { selectedImage = url }
                                                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
                                             contentScale = ContentScale.Crop
                                         )
@@ -329,17 +341,17 @@ fun ReportsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (report.canDelete) {
-                                val isDeleting = reportKey in state.deletingReportKeys
-                                TextButton(
-                                    onClick = { pendingDeleteReport = report },
-                                    enabled = !isDeleting
-                                ) {
-                                    Text(
-                                        if (isDeleting) stringResource(R.string.reports_deleting)
-                                        else stringResource(R.string.reports_delete_action)
-                                    )
-                                }
+                        }
+                        if (detail.canDelete) {
+                            val isDeleting = reportKey in state.deletingReportKeys
+                            TextButton(
+                                onClick = { pendingDeleteReport = detail },
+                                enabled = !isDeleting
+                            ) {
+                                Text(
+                                    if (isDeleting) stringResource(R.string.reports_deleting)
+                                    else stringResource(R.string.reports_delete_action)
+                                )
                             }
                         }
                     }

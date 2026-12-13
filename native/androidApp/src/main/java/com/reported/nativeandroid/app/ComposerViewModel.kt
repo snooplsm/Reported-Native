@@ -799,6 +799,10 @@ class ComposerViewModel : ViewModel(), UdfStore<ComposerUiState, ComposerAction>
     }
 
     fun submit() {
+        if (com.reported.shared.model.RemoteConfigOverrides.readOnly) {
+            _state.update { it.copy(error = com.reported.shared.model.RemoteConfigOverrides.readOnlyMessage) }
+            return
+        }
         Log.d("ReportedSubmit", "Submit requested; validating")
         if (!prepareSubmit()) return
         viewModelScope.launch {
@@ -946,7 +950,9 @@ class ComposerViewModel : ViewModel(), UdfStore<ComposerUiState, ComposerAction>
                         submitting = false,
                         submitProgress = null,
                         submitMessage = null,
-                        error = "There was an error submitting your report. Please try again."
+                        error = if (com.reported.shared.model.RemoteConfigOverrides.readOnly)
+                            com.reported.shared.model.RemoteConfigOverrides.readOnlyMessage
+                        else "There was an error submitting your report. Please try again."
                     )
                 }
             }
