@@ -44,7 +44,7 @@ Keep code signing enabled for simulator builds (ad-hoc identity `-` works from
 entitlements needed by Google sign-in, Firebase installations, and saved sessions,
 causing Security error `-34018` even though the app launches.
 
-The iOS ONNX Runtime is pinned to 1.32.0. The iOS preparation step
+ONNX Runtime is pinned to 1.32.0 on Android and iOS. The iOS preparation step
 verifies Microsoft's NuGet binary against its published SHA-512 and downloads
 matching Objective-C bindings from the pinned official release commit. It avoids
 the unavailable upstream Swift-package repository and keeps generated dependencies
@@ -53,24 +53,26 @@ out of Git. Python 3.9 or newer is required. To reuse a download, pass
 
 ## Parse configuration
 
-### iOS media upload size
+### Mobile media upload size
 
 Firebase Remote Config `reported_media_upload_max_mb` defaults to 20 decimal MB
 per file; valid integer values are 1–100. Larger photos use a bounded JPEG-quality
 search and dimension reduction, retaining supported capture EXIF/GPS metadata.
-Larger videos display a compression notice and search compatible export presets;
-the full duration, capture date, and location are retained. Originals are not
+Larger videos display a compression notice. Resolution is reduced from 4K to
+1440p, then to 1080p if necessary, before searching lower bitrates. Every attempt
+starts from the original, preserves the full clip and supported capture metadata,
+and does not upscale smaller videos. Originals are not
 modified. If an upload copy cannot fit safely, submission stops and keeps the draft.
+Before each compression pass, free cache storage must be at least the source file
+size; insufficient or unverifiable storage prevents compression with an error.
 The parameter is included in the template; publishing it is a separate operation.
 
 ### Read-only maintenance mode
 
 Publish the Firebase Remote Config boolean `reported_read_only=true` to pause
-iOS uploads, submissions, account creation/social sign-in, profile/report edits,
+mobile uploads, submissions, account creation/social sign-in, profile/report edits,
 deletes, and background mask-review writes. Report browsing and password sign-in
-remain available. iOS displays a persistent notice; local drafts are retained.
-The shared API also guards writes, but Android's native uploader and Remote Config
-activation require the separate Android maintenance-mode changes.
+remain available. Both apps display a persistent notice; local drafts are retained.
 Set it back to `false` to resume writes (the bundled default is `false`).
 Real-time Remote Config listeners activate updates while the app is running;
 otherwise the last activated value is used until a successful fetch. The Firebase
