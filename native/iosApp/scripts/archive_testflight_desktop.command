@@ -3,8 +3,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}"
-version="${VERSION:-3.1.10}"
-build="${BUILD_NUMBER:-64}"
+version="${VERSION:-3.1.11}"
+build="${BUILD_NUMBER:-65}"
 output="../build/testflight-desktop-$version-$build"
 mkdir -p "$output"
 echo running > "$output/status"
