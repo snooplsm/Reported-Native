@@ -29,6 +29,8 @@ import com.reported.nativeandroid.app.ReportsAction
 import com.reported.nativeandroid.app.ReportsViewModel
 import com.reported.nativeandroid.app.SubmissionMedia
 import com.reported.nativeandroid.screens.FullScreenMediaViewer
+import com.reported.nativeandroid.screens.FrostedToolbarLayout
+import com.reported.nativeandroid.screens.toolbarScrollOffset
 import com.reported.nativeandroid.screens.LoginRequiredScreen
 import com.reported.nativeandroid.screens.MessageCard
 import com.reported.nativeandroid.screens.OccurredAtField
@@ -92,11 +94,11 @@ fun ReportsScreen(
             }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    FrostedToolbarLayout(
+        title = stringResource(R.string.nav_my_reports),
+        onOpenMenu = onOpenMenu,
+        scrollOffset = { listState.toolbarScrollOffset() }
+    ) { toolbarHeight ->
         selectedImage?.let { url ->
             FullScreenMediaViewer(
                 media = SubmissionMedia(url, stringResource(R.string.reports_photo), "image/*", false),
@@ -136,26 +138,10 @@ fun ReportsScreen(
             )
         }
 
-        CenterAlignedTopAppBar(
-            title = { Text(stringResource(R.string.nav_my_reports)) },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                actionIconContentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            navigationIcon = {
-                IconButton(onClick = onOpenMenu) {
-                    com.reported.nativeandroid.app.ShellMenuIcon()
-                }
-            }
-        )
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = toolbarHeight + 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -211,6 +197,11 @@ fun ReportsScreen(
                 item {
                     ScreenSection(title = stringResource(R.string.reports_error)) {
                         MessageCard(state.error ?: stringResource(R.string.reports_unknown_error))
+                        if (state.reports.isEmpty() && !state.loading && state.mode != null) {
+                            TextButton(onClick = {
+                                vm.onAction(if (state.mode == ReportsMode.SEARCH) ReportsAction.SearchPressed else ReportsAction.ListChosen)
+                            }) { Text("Try again") }
+                        }
                     }
                 }
             }
@@ -226,7 +217,7 @@ fun ReportsScreen(
                         CircularProgressIndicator()
                     }
                 }
-            } else if (state.mode != null) {
+            } else if (state.mode != null && (state.error == null || state.reports.isNotEmpty())) {
                 item {
                     ScreenSection(title = stringResource(R.string.reports_results)) {
                         Text(

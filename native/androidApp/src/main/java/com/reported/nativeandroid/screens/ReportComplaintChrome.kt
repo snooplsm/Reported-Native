@@ -363,7 +363,7 @@ internal fun ReportComposerTopBar(
             ) {
                 Text(
                     text = "Report",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -382,7 +382,7 @@ internal fun ReportComposerTopBar(
         CenterAlignedTopAppBar(
             title = {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("Report")
+                    Text("Report", fontWeight = FontWeight.SemiBold)
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(

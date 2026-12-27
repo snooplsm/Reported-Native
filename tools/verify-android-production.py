@@ -8,6 +8,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
+properties = dict(line.split('=', 1) for line in (root/'native/gradle.properties').read_text().splitlines() if '=' in line and not line.lstrip().startswith('#'))
+version_code = int(properties['reported.versionCode'])
+version_name = properties['reported.versionName']
 bundle = root / 'native/androidApp/build/outputs/bundle/release/androidApp-release.aab'
 failures = []
 with zipfile.ZipFile(bundle) as archive:
@@ -49,7 +52,7 @@ def field(name):
     return match.group(1).strip() if match else None
 if field('PARSE_SERVER_URL') != '"https://parseapi.back4app.com"':
     failures.append('Bundled production Parse URL differs from Back4App')
-if field('VERSION_CODE') != '106' or field('VERSION_NAME') != '"3.0.16"':
+if field('VERSION_CODE') != str(version_code) or field('VERSION_NAME') != json.dumps(version_name):
     failures.append('Release version is incorrect')
 if field('DEBUG') != 'false':
     failures.append('Release is debuggable')
@@ -67,7 +70,7 @@ for module in ('androidApp','shared'):
 if totals['failures'] or totals['errors'] or not totals['tests']:
     failures.append(f'Test results: {totals}')
 result = {'bundle':str(bundle),'bytes':bundle.stat().st_size,'sha256':hashlib.sha256(bundle.read_bytes()).hexdigest(),
-          'versionName':'3.0.16','versionCode':106,'productionDefault':'https://parseapi.back4app.com',
+          'versionName':version_name,'versionCode':version_code,'productionDefault':'https://parseapi.back4app.com',
           'testMediaExcluded':not forbidden,'nativeLibraries':libraries,'tests':totals,'failures':failures}
 print(json.dumps(result,indent=2))
 raise SystemExit(bool(failures))

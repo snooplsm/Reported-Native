@@ -2,13 +2,23 @@ import { createHash, createSign } from 'node:crypto';
 import { createReadStream, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-if (!process.argv.includes('--publish-production-106')) throw new Error('Explicit production confirmation is required.');
+const properties = readFileSync(resolve('native/gradle.properties'),'utf8');
+const versionCode = Number(properties.match(/^reported\.versionCode=(\d+)$/m)?.[1]);
+const versionName = properties.match(/^reported\.versionName=(.+)$/m)?.[1]?.trim();
+if (!Number.isInteger(versionCode) || !versionName) throw new Error('Release version not found.');
+if (!process.argv.includes(`--publish-production-${versionCode}`)) throw new Error('Explicit production confirmation is required.');
+const hashArg = process.argv.indexOf('--verified-sha256');
+const expectedHash = hashArg >= 0 ? process.argv[hashArg+1]?.toLowerCase() : undefined;
+if (!expectedHash || !/^[0-9a-f]{64}$/.test(expectedHash)) throw new Error('Supply the SHA-256 from the offline release verification with --verified-sha256.');
+const releaseNoteArg = process.argv.indexOf('--release-notes');
+const releaseNotes = releaseNoteArg >= 0 ? process.argv[releaseNoteArg+1] : undefined;
+if (!releaseNotes || releaseNotes.length>500) throw new Error('Supply release notes (up to 500 characters) with --release-notes.');
 const bundle = resolve('native/androidApp/build/outputs/bundle/release/androidApp-release.aab');
-const expectedHash = '831f66ca5031078fda2378aee029a1dbe7febd2dd9d52b069cf8f8376a79beca';
 const hash = createHash('sha256').update(readFileSync(bundle)).digest('hex');
 if (hash !== expectedHash) throw new Error('Bundle differs from the verified release candidate.');
-const statePath = resolve('native/build/production-106-publish.json');
-const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath,'utf8')) : { versionCode:106, sha256:hash };
+const statePath = resolve(`native/build/production-${versionCode}-publish.json`);
+const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath,'utf8')) : { versionCode, sha256:hash };
+if (state.versionCode !== versionCode || state.sha256 !== hash) throw new Error('Existing edit is for another release artifact.');
 if (state.committed) throw new Error('This release was already committed. Inspect its status instead of publishing again.');
 const save = () => writeFileSync(statePath,JSON.stringify(state,null,2)+'\n');
 const account = JSON.parse(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON);
@@ -34,23 +44,27 @@ try {
   const editBase = `${base}/edits/${state.editId}`;
   const tracks=await json(editBase+'/tracks');
   const production=tracks.tracks?.find(t=>t.track==='production');
-  if(production?.releases?.some(r=>r.versionCodes?.some(v=>Number(v)>106))) throw new Error('A newer production build exists; refusing to downgrade.');
+  if(production?.releases?.some(r=>r.versionCodes?.some(v=>Number(v)>=versionCode))) throw new Error('This or a newer production build exists; refusing to overwrite.');
   console.log('Existing production track:',JSON.stringify(production));
   if(!state.uploaded) {
     const bundles=await json(editBase+'/bundles');
-    if(bundles.bundles?.some(b=>Number(b.versionCode)===106)) state.uploaded=true;
+    const existingBundle = bundles.bundles?.find(b=>Number(b.versionCode)===versionCode);
+    if(existingBundle) {
+      if(existingBundle.sha256?.toLowerCase()!==hash) throw new Error('Play already has this version with a different bundle hash.');
+      state.uploaded=true;
+    }
     else {
-      console.log('Uploading verified signed AAB (191.6 MB)...');
+      console.log('Uploading verified signed AAB...');
       const uploaded=await request(`https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/cab.reported.nyc/edits/${state.editId}/bundles?uploadType=media`,'POST',createReadStream(bundle),{'Content-Type':'application/octet-stream'});
-      if(Number(uploaded.versionCode)!==106) throw new Error('Uploaded version does not match 106.');
+      if(Number(uploaded.versionCode)!==versionCode) throw new Error(`Uploaded version does not match ${versionCode}.`);
       if(uploaded.sha256?.toLowerCase()!==hash) throw new Error('Play returned an unexpected bundle hash.');
       state.uploaded=true;
       state.bundle=uploaded;
     }
     save();
-    console.log('Bundle 106 uploaded and accepted.');
+    console.log(`Bundle ${versionCode} uploaded and accepted.`);
   }
-  const release={track:'production',releases:[{name:'3.0.16 (106)',versionCodes:['106'],status:'completed',releaseNotes:[{language:'en-US',text:'Improved photo and video uploads, with automatic compression for large files while preserving supported location and capture-time metadata. Added storage checks and maintenance-mode messaging. Improved viewing photos and managing pending reports.'}]}]};
+  const release={track:'production',releases:[{name:`${versionName} (${versionCode})`,versionCodes:[String(versionCode)],status:'completed',releaseNotes:[{language:'en-US',text:releaseNotes}]}]};
   state.track=await json(editBase+'/tracks/production','PUT',release); save();
   console.log('Validating production edit...');
   await json(editBase+':validate','POST');
@@ -58,7 +72,7 @@ try {
   console.log('Validation passed. Submitting production release without cancelling any existing review...');
   state.commit=await json(editBase+':commit?changesNotSentForReview=false&changesInReviewBehavior=ERROR_IF_IN_REVIEW','POST');
   state.committed=true; state.committedAt=new Date().toISOString(); save();
-  console.log('Production release committed:',JSON.stringify({version:'3.0.16',versionCode:106,track:state.track,committedAt:state.committedAt}));
+  console.log('Production release committed:',JSON.stringify({version:versionName,versionCode,track:state.track,committedAt:state.committedAt}));
 } catch(error) {
   state.lastError=error.message; save();
   throw error;

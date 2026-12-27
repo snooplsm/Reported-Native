@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
@@ -23,6 +24,8 @@ import com.reported.nativeandroid.app.ProfileAction
 import com.reported.nativeandroid.app.ProfileViewModel
 import com.reported.nativeandroid.media.AutoReportThresholds
 import com.reported.nativeandroid.screens.ComplaintChipGroup
+import com.reported.nativeandroid.screens.FrostedToolbarLayout
+import com.reported.nativeandroid.screens.toolbarScrollOffset
 import com.reported.nativeandroid.screens.LoginRequiredScreen
 import com.reported.nativeandroid.screens.MessageCard
 import com.reported.nativeandroid.screens.PrimaryButton
@@ -54,30 +57,16 @@ fun ProfileScreen(
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.onAction(ProfileAction.Load) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        CenterAlignedTopAppBar(
-            title = { Text(stringResource(R.string.nav_profile)) },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                actionIconContentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            navigationIcon = {
-                IconButton(onClick = onOpenMenu) {
-                    com.reported.nativeandroid.app.ShellMenuIcon()
-                }
-            }
-        )
-
+    val listState = rememberLazyListState()
+    FrostedToolbarLayout(
+        title = stringResource(R.string.nav_profile),
+        onOpenMenu = onOpenMenu,
+        scrollOffset = { listState.toolbarScrollOffset() }
+    ) { toolbarHeight ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 9.dp, end = 9.dp, top = 10.dp, bottom = 14.dp),
+            state = listState,
+            contentPadding = PaddingValues(start = 9.dp, end = 9.dp, top = toolbarHeight + 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -213,30 +202,16 @@ fun SettingsScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        CenterAlignedTopAppBar(
-            title = { Text(stringResource(R.string.nav_settings)) },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                actionIconContentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            navigationIcon = {
-                IconButton(onClick = onOpenMenu) {
-                    com.reported.nativeandroid.app.ShellMenuIcon()
-                }
-            }
-        )
-
+    val listState = rememberLazyListState()
+    FrostedToolbarLayout(
+        title = stringResource(R.string.nav_settings),
+        onOpenMenu = onOpenMenu,
+        scrollOffset = { listState.toolbarScrollOffset() }
+    ) { toolbarHeight ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 9.dp, end = 9.dp, top = 10.dp, bottom = 14.dp),
+            state = listState,
+            contentPadding = PaddingValues(start = 9.dp, end = 9.dp, top = toolbarHeight + 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {

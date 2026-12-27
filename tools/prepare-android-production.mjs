@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -20,7 +20,11 @@ try {
   env.REPORTED_ANDROID_KEY_PASSWORD = env.REPORTED_ANDROID_UPLOAD_KEY_PASSWORD || env.REPORTED_ANDROID_UPLOAD_KEYSTORE_PASSWORD;
   const args = process.argv.slice(2);
   const tasks = args.length ? args : [':androidApp:testDebugUnitTest',':shared:testAndroidHostTest',':androidApp:lintRelease',':androidApp:bundleRelease'];
-  console.log('Preparing cab.reported.nyc, version 3.0.16 (106), production Back4App default. No publishing.');
+  const props = readFileSync(resolve('native/gradle.properties'),'utf8');
+  const versionName = props.match(/^reported\.versionName=(.+)$/m)?.[1]?.trim();
+  const versionCode = props.match(/^reported\.versionCode=(\d+)$/m)?.[1];
+  if (!versionName || !versionCode) throw new Error('Release version not found.');
+  console.log(`Preparing cab.reported.nyc, version ${versionName} (${versionCode}), production Back4App default. No publishing.`);
   const result = spawnSync('cmd.exe',['/d','/s','/c','native\\gradlew.bat','-p','native',...tasks],{cwd:resolve('.'),env,stdio:'inherit'});
   if(result.error) throw result.error;
   process.exitCode = result.status ?? 1;

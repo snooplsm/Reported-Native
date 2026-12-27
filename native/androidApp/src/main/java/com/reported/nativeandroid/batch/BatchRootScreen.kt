@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -295,48 +296,45 @@ fun BatchScreen(
         )
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val toolbarListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.reported.nativeandroid.screens.FrostedToolbarLayout(
+        title = title,
+        onOpenMenu = onOpenMenu,
+        scrollOffset = { if (toolbarListState.firstVisibleItemIndex > 0) Int.MAX_VALUE else toolbarListState.firstVisibleItemScrollOffset },
+        actions = {
+            TextButton(
+                enabled = !processing,
+                onClick = {
+                    if (autoReportMode) requestAutoReportScan()
+                    else picker.launch(arrayOf("image/*", "video/*"))
+                }
+            ) { Text(if (autoReportMode) "Scan Photos" else "Select", fontWeight = FontWeight.SemiBold) }
+        }
+    ) { toolbarHeight ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenMenu) {
-                    com.reported.nativeandroid.app.ShellMenuIcon()
-                }
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TextButton(
-                    enabled = !processing,
-                    onClick = {
-                        if (autoReportMode) {
-                            requestAutoReportScan()
-                        } else {
-                            picker.launch(arrayOf("image/*", "video/*"))
-                        }
-                    }
-                ) {
-                    Text(if (autoReportMode) "Scan Photos" else "Select")
-                }
-            }
+          LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = toolbarListState,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = toolbarHeight + 10.dp, bottom = 24.dp)
+          ) {
 
             if (autoReportMode) {
+              item {
                 AutoReportTutorialCard(
                     enabled = !processing,
                     scanWindow = autoReportWindow,
                     onScanWindowSelected = { batchViewModel.onAction(BatchAction.AutoReportWindowChanged(it)) },
                     onScan = ::requestAutoReportScan
                 )
+              }
             }
 
             if (processing && !autoReportMode) {
+              item {
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     Row(
                         modifier = Modifier
@@ -349,8 +347,10 @@ fun BatchScreen(
                         Text(status, modifier = Modifier.weight(1f))
                     }
                 }
+              }
             }
 
+            item {
             BatchSummaryCard(
                 incidents = incidents,
                 emptyText = if (autoReportMode) {
@@ -359,16 +359,20 @@ fun BatchScreen(
                     "Select photos to build a batch."
                 }
             )
+            }
 
             if (autoReportMode && (incidents.isNotEmpty() || processedPhotos.isNotEmpty())) {
+              item {
                 SecondaryButton(
                     text = "Review Results",
                     onClick = { batchViewModel.onAction(BatchAction.ReviewOpened) },
                     enabled = !processing
                 )
+              }
             }
 
             if (!autoReportMode && incidents.isNotEmpty()) {
+              item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -378,13 +382,9 @@ fun BatchScreen(
                     Spacer(modifier = Modifier.weight(1f))
                     Text("Submit", style = MaterialTheme.typography.labelLarge)
                 }
+              }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 8.dp)
-            ) {
                 if (!autoReportMode) {
                     items(incidents, key = { it.id }) { incident ->
                         BatchIncidentRow(
@@ -411,6 +411,7 @@ fun BatchScreen(
                 PrimaryButton(
                     text = "Submit $submitCount Report${if (submitCount == 1) "" else "s"}",
                     enabled = submitCount > 0 && !processing,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     onClick = { batchViewModel.onAction(BatchAction.SubmitKeptReports(context, isAuthorized)) }
                 )
             }
