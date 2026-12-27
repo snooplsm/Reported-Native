@@ -25,6 +25,7 @@ import com.reported.shared.model.ReportSummary
 import com.reported.shared.model.SubmitReportCommand
 import com.reported.shared.model.SubmitReportMediaFile
 import com.reported.shared.model.VehicleLookupDetails
+import com.reported.shared.reports.ReportHistoryErrors
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,6 +44,12 @@ class ReportsViewModel : ViewModel(), UdfStore<ReportsUiState, ReportsAction> {
     private val _state = MutableStateFlow(ReportsUiState())
     override val state: StateFlow<ReportsUiState> = _state.asStateFlow()
     private var activeFilter: ReportFilter? = null
+
+    private fun displayError(operation: String, error: Throwable): String {
+        val failure = ReportHistoryErrors.describe(operation, error.message.orEmpty())
+        Log.w("ReportedHistory", "operation=$operation reason=${failure.reason} type=${error.javaClass.simpleName}")
+        return failure.message
+    }
 
     override fun onAction(action: ReportsAction) {
         when (action) {
@@ -157,7 +164,7 @@ class ReportsViewModel : ViewModel(), UdfStore<ReportsUiState, ReportsAction> {
                     it.copy(
                         loading = false,
                         loadingMore = false,
-                        error = error.message ?: "Unable to load reports"
+                        error = displayError("load", error)
                     )
                 }
             }
@@ -183,7 +190,7 @@ class ReportsViewModel : ViewModel(), UdfStore<ReportsUiState, ReportsAction> {
                 _state.update {
                     it.copy(
                         detailLoadingIds = it.detailLoadingIds - reportObjectId,
-                        error = error.message ?: "Unable to load report detail"
+                        error = displayError("detail", error)
                     )
                 }
             }
@@ -221,7 +228,7 @@ class ReportsViewModel : ViewModel(), UdfStore<ReportsUiState, ReportsAction> {
                     it.copy(
                         loading = false,
                         detailLoadingIds = it.detailLoadingIds - reportObjectId,
-                        error = error.message ?: "Unable to load report"
+                        error = displayError("detail", error)
                     )
                 }
             }
@@ -253,7 +260,7 @@ class ReportsViewModel : ViewModel(), UdfStore<ReportsUiState, ReportsAction> {
                 _state.update {
                     it.copy(
                         deletingReportKeys = it.deletingReportKeys - reportKey,
-                        error = error.message ?: "Unable to delete report"
+                        error = displayError("delete", error)
                     )
                 }
             }

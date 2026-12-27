@@ -231,7 +231,7 @@ fun ReportedAndroidApp(sessionViewModel: SessionViewModel = viewModel()) {
             }
             Scaffold(
                 contentWindowInsets = WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Top + WindowInsetsSides.Start + WindowInsetsSides.End
+                    WindowInsetsSides.Start + WindowInsetsSides.End
                 ),
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -280,6 +280,7 @@ fun ReportedAndroidApp(sessionViewModel: SessionViewModel = viewModel()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .then(if (remoteConfigSnapshot.readOnly || visibleSystemNotice != null) Modifier.statusBarsPadding() else Modifier)
                                 .background(MaterialTheme.colorScheme.background)
                         ) {
                             if (remoteConfigSnapshot.readOnly) {
@@ -297,6 +298,10 @@ fun ReportedAndroidApp(sessionViewModel: SessionViewModel = viewModel()) {
                                     }
                                 )
                             }
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                com.reported.nativeandroid.screens.LocalFrostedToolbarIncludesStatusBar provides
+                                    !(remoteConfigSnapshot.readOnly || visibleSystemNotice != null)
+                            ) {
                             NavHost(
                                 navController = mainNavController,
                                 startDestination = TabDestination.Report.route,
@@ -349,7 +354,7 @@ fun ReportedAndroidApp(sessionViewModel: SessionViewModel = viewModel()) {
                                 )
                             }
                             composable(TabDestination.Live.route) {
-                                LiveScreen(onOpenMenu = onOpenMenu)
+                                Box(Modifier.fillMaxSize().statusBarsPadding()) { LiveScreen(onOpenMenu = onOpenMenu) }
                             }
                             composable(TabDestination.Profile.route) {
                                 ProfileScreen(
@@ -364,6 +369,7 @@ fun ReportedAndroidApp(sessionViewModel: SessionViewModel = viewModel()) {
                                     onThemeModeSelected = { themeViewModel.onAction(ThemeAction.ModeChanged(it)) },
                                     onOpenMenu = onOpenMenu
                                 )
+                            }
                             }
                             }
                         }

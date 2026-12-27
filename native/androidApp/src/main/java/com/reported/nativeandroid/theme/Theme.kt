@@ -1,6 +1,7 @@
 package com.reported.nativeandroid.theme
 
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -58,6 +59,10 @@ fun ReportedTheme(
                     SystemBarStyle.light(transparent, transparent)
                 }
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                activity.window.isNavigationBarContrastEnforced = false
+                activity.window.isStatusBarContrastEnforced = false
+            }
         }
     }
     MaterialTheme(

@@ -296,23 +296,31 @@ internal fun ReportComposerStageContent(
             }
         )
     } else {
+        val landscapeColumnChrome = isScreenLandscape &&
+            (state.stage == SubmissionStage.VERIFY || state.stage == SubmissionStage.PICK_MEDIA)
+        val pickListState = rememberLazyListState()
+        FrostedToolbarLayout(
+            title = "Report",
+            onOpenMenu = onOpenMenu,
+            enabled = !landscapeColumnChrome,
+            scrollOffset = {
+                if (state.stage == SubmissionStage.VERIFY) verifyListState.toolbarScrollOffset()
+                else pickListState.toolbarScrollOffset()
+            },
+            actions = {
+                if (hasDraftContent) {
+                    TextButton(onClick = onClearRequested) {
+                        Text("Clear", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        ) { toolbarHeight ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                val landscapeColumnChrome = isScreenLandscape &&
-                    (state.stage == SubmissionStage.VERIFY || state.stage == SubmissionStage.PICK_MEDIA)
-                if (!landscapeColumnChrome) {
-                    ReportComposerTopBar(
-                        compact = false,
-                        hasDraftContent = hasDraftContent,
-                        onOpenMenu = onOpenMenu,
-                        onClear = { onClearRequested() }
-                    )
-                }
-
                 if (!state.draftLoaded) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -432,8 +440,9 @@ internal fun ReportComposerStageContent(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
+                        state = pickListState,
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = toolbarHeight + 8.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
@@ -644,6 +653,7 @@ internal fun ReportComposerStageContent(
                                     .fillMaxSize()
                                     .imePadding(),
                                 contentPadding = PaddingValues(
+                                    top = toolbarHeight,
                                     bottom = if (isKeyboardVisible) 24.dp else 112.dp + reportedAiFabSpacer
                                 )
                             ) {
@@ -702,7 +712,7 @@ internal fun ReportComposerStageContent(
                                 progress = state.detectionProgress,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(top = toolbarHeight + 10.dp, start = 16.dp, end = 16.dp, bottom = 10.dp),
                                 onClick = { onDetectionProgressExpanded() }
                             )
                         }
@@ -710,6 +720,7 @@ internal fun ReportComposerStageContent(
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
+                                    .padding(top = toolbarHeight)
                                     .fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.surface,
                                 shadowElevation = 4.dp
@@ -751,6 +762,7 @@ internal fun ReportComposerStageContent(
                         )
                 )
             }
+        }
         }
     }
 
