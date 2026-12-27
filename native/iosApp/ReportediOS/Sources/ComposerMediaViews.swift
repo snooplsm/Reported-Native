@@ -297,7 +297,10 @@ struct PrimarySubmissionPreview: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: previewHeight)
             } else {
-                missingMediaPreview(media: media, systemImage: "video")
+                VideoThumbnailPreview(url: media.fileURL, height: previewHeight) {
+                    missingMediaPreview(media: media, systemImage: "video")
+                }
+                .id(media.fileURL)
             }
             if isPrimary, let seconds = selectedCandidate?.videoFrameTimeSeconds {
                 Text("Video frame \(formatVideoDuration(seconds))")

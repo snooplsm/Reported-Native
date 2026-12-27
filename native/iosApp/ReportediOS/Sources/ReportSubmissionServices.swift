@@ -27,6 +27,8 @@ enum ParseMediaUploader {
         let currentFileIndex: Int
         let totalFiles: Int
         let message: String
+        var stageStart: Double = 0
+        var stageWeight: Double = 1
 
         var fileFraction: Double {
             guard totalBytes > 0 else { return 0 }
@@ -35,7 +37,7 @@ enum ParseMediaUploader {
 
         var overallFraction: Double {
             let count = max(totalFiles, 1)
-            return min(max((Double(currentFileIndex) + fileFraction) / Double(count), 0), 1)
+            return min(max((Double(currentFileIndex) + stageStart + fileFraction * stageWeight) / Double(count), 0), 1)
         }
     }
 
@@ -83,11 +85,14 @@ enum ParseMediaUploader {
         }
         let limit = RemoteConfigOverrides.shared.mediaUploadMaxBytes
         let size = (try? media.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if media.isVideo && size > limit {
+        let compressingVideo = media.isVideo && size > limit
+        if compressingVideo {
             await onProgress(UploadProgress(completedBytes: 0, totalBytes: Int64(size), currentFileIndex: index, totalFiles: totalFiles,
-                message: "Video exceeds \(limit / 1_000_000) MB. Compressing a copy before upload; your original is unchanged."))
+                message: "Video exceeds \(limit / 1_000_000) MB. Compressing a copy before upload; your original is unchanged.", stageWeight: 0.7))
         }
-        let payload = try await makePayload(for: media, limit: limit)
+        let payload = try await makePayload(for: media, limit: limit) { fraction, message in
+            await onProgress(UploadProgress(completedBytes: Int64(fraction * 1000), totalBytes: 1000, currentFileIndex: index, totalFiles: totalFiles, message: message, stageWeight: 0.7))
+        }
         let filename = sanitizeFilename(payload.filename)
         let encodedName = filename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? filename
         guard let uploadURL = URL(string: "\(parseBaseUrl())/files/\(encodedName)") else {
@@ -106,6 +111,7 @@ enum ParseMediaUploader {
             data: payload.data,
             index: index,
             totalFiles: totalFiles,
+            stageStart: compressingVideo ? 0.7 : 0,
             onProgress: onProgress
         )
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -133,6 +139,7 @@ enum ParseMediaUploader {
         data: Data,
         index: Int,
         totalFiles: Int,
+        stageStart: Double,
         onProgress: @escaping (UploadProgress) async -> Void
     ) async throws -> (Data, URLResponse) {
         try requireWritable()
@@ -144,7 +151,8 @@ enum ParseMediaUploader {
                         totalBytes: total > 0 ? total : Int64(data.count),
                         currentFileIndex: index,
                         totalFiles: totalFiles,
-                        message: "Uploading media \(index + 1) of \(totalFiles)"
+                        message: "Uploading media \(index + 1) of \(totalFiles)",
+                        stageStart: stageStart, stageWeight: 1 - stageStart
                     )
                 )
             }
@@ -187,11 +195,11 @@ enum ParseMediaUploader {
         return request
     }
 
-    private static func makePayload(for media: ComposerState.SubmissionMedia, limit: Int64) async throws -> UploadPayload {
+    private static func makePayload(for media: ComposerState.SubmissionMedia, limit: Int64, onCompressionProgress: @escaping @Sendable (Double, String) async -> Void) async throws -> UploadPayload {
         let size = (try media.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if !media.isVideo { try CompressionStorage.requireSpace(inputBytes: Int64(size)) }
         if media.isVideo && size > limit {
-            let data = try await MediaUploadOptimizer.video(media.fileURL, limit: limit)
+            let data = try await MediaUploadOptimizer.video(media.fileURL, limit: limit, onProgress: onCompressionProgress)
             return UploadPayload(data: data, filename: media.fileURL.deletingPathExtension().lastPathComponent + ".mov", mimeType: "video/quicktime", compressed: true)
         }
         let original = try await Task.detached(priority: .utility) {

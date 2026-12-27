@@ -56,7 +56,7 @@ enum MediaUploadOptimizer {
         }
     }
 
-    static func video(_ url: URL, limit: Int64, onPhase: @escaping @Sendable (String) async -> Void = { _ in }) async throws -> Data {
+    static func video(_ url: URL, limit: Int64, onPhase: @escaping @Sendable (String) async -> Void = { _ in }, onProgress: @escaping @Sendable (Double, String) async -> Void = { _, _ in }) async throws -> Data {
         try CompressionStorage.requireSpace(for: url)
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw URLError(.cannotDecodeContentData) }
@@ -65,27 +65,34 @@ enum MediaUploadOptimizer {
         let duration = CMTimeGetSeconds(try await asset.load(.duration))
         guard duration.isFinite && duration > 0 else { throw URLError(.cannotDecodeContentData) }
         let steps: [Int] = longSide > 2560 ? [2560, 1920] : (longSide > 1920 ? [1920] : [])
-        for side in steps {
-            await onPhase("Compressing video: \(side == 2560 ? "4K → 1440p" : "→ 1080p")")
-            let result = try await encodeVideo(url, longSide: side, bitrate: nil)
-            if result.count <= limit { return result }
+        let maxPasses = steps.count + 4
+        for (index, side) in steps.enumerated() {
+            let message = "Compressing video: \(side == 2560 ? "4K → 1440p" : "→ 1080p")"
+            await onPhase(message)
+            let result = try await encodeVideo(url, longSide: side, bitrate: nil) { fraction in
+                await onProgress((Double(index) + fraction) / Double(maxPasses), message)
+            }
+            if result.count <= limit { await onProgress(1, message); return result }
         }
         await onPhase("Compressing video: reducing bitrate at \(longSide >= 1920 ? "1080p" : "original resolution")")
         var low = 150_000
         var high = min(20_000_000, Int(Double(limit) * 8 / duration * 0.90) - 128_000)
         var best: Data?
-        for _ in 0..<4 where low <= high {
+        for index in 0..<4 where low <= high {
             let bitrate = low + (high - low) / 2
-            let result = try await encodeVideo(url, longSide: Int(min(longSide, 1920)), bitrate: bitrate)
+            let result = try await encodeVideo(url, longSide: Int(min(longSide, 1920)), bitrate: bitrate) { fraction in
+                await onProgress((Double(steps.count + index) + fraction) / Double(maxPasses), "Compressing video: reducing bitrate")
+            }
             if result.count <= limit { best = result; low = bitrate + 1 } else { high = bitrate - 1 }
         }
         guard let best else {
             throw ReportedSubmissionValidationError(message: "This video cannot fit the upload limit without trimming. Please choose a shorter clip. Your original has been kept.")
         }
+        await onProgress(1, "Compression complete")
         return best
     }
 
-    private static func encodeVideo(_ url: URL, longSide: Int, bitrate: Int?) async throws -> Data {
+    private static func encodeVideo(_ url: URL, longSide: Int, bitrate: Int?, onProgress: @escaping @Sendable (Double) async -> Void) async throws -> Data {
         try CompressionStorage.requireSpace(for: url)
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration)
@@ -150,6 +157,7 @@ enum MediaUploadOptimizer {
             writer.startSession(atSourceTime: .zero)
             var videoDone = false
             var audioDone = audioInput == nil
+            var lastProgress = 0.0
             while !videoDone || !audioDone {
                 try Task.checkCancellation()
                 guard reader.status != .failed && writer.status == .writing else { throw writer.error ?? reader.error ?? URLError(.cannotDecodeContentData) }
@@ -157,6 +165,11 @@ enum MediaUploadOptimizer {
                 if !videoDone && input.isReadyForMoreMediaData {
                     if let sample = video.copyNextSampleBuffer() {
                         guard input.append(sample) else { throw writer.error ?? URLError(.cannotCreateFile) }
+                        let fraction = min(max(CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample)) / CMTimeGetSeconds(duration), 0), 0.99)
+                        if fraction >= lastProgress + 0.01 {
+                            lastProgress = fraction
+                            await onProgress(fraction)
+                        }
                     } else { input.markAsFinished(); videoDone = true }
                     advanced = true
                 }

@@ -78,7 +78,14 @@ final class MediaCompressionTests: XCTestCase {
         }
         input.markAsFinished()
         await writer.finishWriting()
-        let bytes = try await MediaUploadOptimizer.video(url, limit: 1_000_000)
+        let progress = CompressionProgressRecorder()
+        let bytes = try await MediaUploadOptimizer.video(url, limit: 1_000_000, onProgress: { fraction, _ in
+            await progress.record(fraction)
+        })
+        let fractions = await progress.values
+        XCTAssertTrue(fractions.contains { $0 > 0 && $0 < 1 })
+        XCTAssertEqual(fractions.last, 1)
+        XCTAssertEqual(fractions, fractions.sorted())
         XCTAssertLessThanOrEqual(bytes.count, 1_000_000)
         try bytes.write(to: compressedURL)
         let asset = AVURLAsset(url: compressedURL)
@@ -93,4 +100,9 @@ final class MediaCompressionTests: XCTestCase {
         let after = try await asset.load(.duration)
         XCTAssertEqual(CMTimeGetSeconds(before), CMTimeGetSeconds(after), accuracy: 0.2)
     }
+}
+
+private actor CompressionProgressRecorder {
+    private(set) var values: [Double] = []
+    func record(_ fraction: Double) { values.append(fraction) }
 }

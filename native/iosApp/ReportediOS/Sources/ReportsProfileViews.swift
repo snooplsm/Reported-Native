@@ -1,4 +1,6 @@
 import AVFoundation
+import AVKit
+import Combine
 import CoreGraphics
 import Darwin
 import FirebaseAnalytics
@@ -32,13 +34,11 @@ struct ReportsScreen: View {
                 .padding()
             }
         } else {
-            NavigationStack {
-                ReportsListContent(
-                    viewModel: viewModel,
-                    expandedReports: $expandedReports,
-                    pendingDeleteReport: $pendingDeleteReport
-                )
-            }
+            ReportsListContent(
+                viewModel: viewModel,
+                expandedReports: $expandedReports,
+                pendingDeleteReport: $pendingDeleteReport
+            )
             .onAppear {
                 if let objectId = openReportObjectId, !objectId.isEmpty {
                     openSubmittedReport(objectId)
@@ -96,6 +96,12 @@ struct ReportsListContent: View {
             }
             if let error = viewModel.error {
                 MessageView(text: error)
+                if viewModel.reports.isEmpty && !viewModel.loading && viewModel.mode != nil {
+                    Button("Try again") {
+                        viewModel.onAction(viewModel.mode == .search ? .searchPressed : .listChosen)
+                    }
+                    .foregroundStyle(Color.reportedOrange)
+                }
             }
             ReportsResultsSection(viewModel: viewModel)
             ForEach(viewModel.reports, id: \.objectId) { report in
@@ -129,6 +135,7 @@ struct ReportsListContent: View {
                 }
             }
         }
+        .contentMargins(.top, 8, for: .scrollContent)
     }
 }
 
@@ -204,7 +211,7 @@ struct ReportsResultsSection: View {
     var body: some View {
         if viewModel.loading {
             ProgressView()
-        } else if viewModel.mode != nil {
+        } else if viewModel.mode != nil && (viewModel.error == nil || !viewModel.reports.isEmpty) {
             Section("Results") {
                 Text(
                     viewModel.reports.isEmpty
@@ -295,15 +302,16 @@ struct ReportSummaryRow: View {
     }
 }
 
-struct RemoteReportImageSelection: Identifiable {
+struct RemoteReportMediaSelection: Identifiable {
     let url: URL
-    var id: String { url.absoluteString }
+    let isVideo: Bool
+    var id: String { "\(isVideo):\(url.absoluteString)" }
 }
 
 struct ReportMediaStrip: View {
     let mediaUrls: [String]
     let videoUrls: [String]
-    @State private var selectedImage: RemoteReportImageSelection?
+    @State private var selectedMedia: RemoteReportMediaSelection?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -313,7 +321,7 @@ struct ReportMediaStrip: View {
                         ForEach(mediaUrls, id: \.self) { url in
                             if let imageURL = URL(string: url) {
                                 Button {
-                                    selectedImage = RemoteReportImageSelection(url: imageURL)
+                                    selectedMedia = RemoteReportMediaSelection(url: imageURL, isVideo: false)
                                 } label: {
                                     AsyncImage(url: imageURL) { image in
                                         image.resizable().scaledToFill()
@@ -331,17 +339,84 @@ struct ReportMediaStrip: View {
                     }
                 }
             }
-            ForEach(Array(videoUrls.enumerated()), id: \.offset) { index, _ in
-                Text(reportedLocalizedFormat("Video %d", index + 1))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.reportedOrange)
+            if !videoUrls.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(Array(videoUrls.enumerated()), id: \.offset) { index, url in
+                            if let videoURL = URL(string: url) {
+                                Button {
+                                    selectedMedia = RemoteReportMediaSelection(url: videoURL, isVideo: true)
+                                } label: {
+                                    VideoThumbnailPreview(url: videoURL, height: 112) {
+                                        VStack(spacing: 6) {
+                                            Image(systemName: "play.circle.fill")
+                                                .font(.system(size: 30))
+                                            Text(reportedLocalizedFormat("Video %d", index + 1))
+                                                .font(.caption.weight(.semibold))
+                                        }
+                                        .foregroundStyle(Color.reportedOrange)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .background(Color(.secondarySystemBackground))
+                                    }
+                                    .frame(width: 112)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(reportedLocalizedFormat("Video %d", index + 1))
+                            }
+                        }
+                    }
+                }
             }
         }
-        .fullScreenCover(item: $selectedImage) { selection in
-            RemoteReportImageViewer(url: selection.url) {
-                selectedImage = nil
+        .fullScreenCover(item: $selectedMedia) { selection in
+            if selection.isVideo {
+                RemoteReportVideoViewer(url: selection.url) { selectedMedia = nil }
+            } else {
+                RemoteReportImageViewer(url: selection.url) { selectedMedia = nil }
             }
         }
+    }
+}
+
+struct RemoteReportVideoViewer: View {
+    let url: URL
+    let onDismiss: () -> Void
+    @State private var player: AVPlayer?
+    @State private var failed = false
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if failed {
+                Text("Video unavailable")
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let player, let item = player.currentItem {
+                VideoPlayer(player: player)
+                    .onReceive(item.publisher(for: \.status)) { status in
+                        if status == .failed { failed = true }
+                    }
+            } else {
+                ProgressView().tint(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.62), in: Circle())
+            }
+            .accessibilityLabel("Close video")
+            .padding(16)
+        }
+        .task {
+            let newPlayer = AVPlayer(url: url)
+            player = newPlayer
+            newPlayer.play()
+        }
+        .onDisappear { player?.pause(); player = nil }
     }
 }
 
