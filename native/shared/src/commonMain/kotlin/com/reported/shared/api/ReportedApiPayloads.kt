@@ -130,7 +130,9 @@ internal fun buildParseSubmissionBody(
             } else {
                 "photoData${photoIndex++}"
             }
-            put(fieldName, buildJsonObject {
+            if (media.isVideo) {
+                put(fieldName, media.url)
+            } else put(fieldName, buildJsonObject {
                 put("__type", "File")
                 put("name", media.url.substringAfterLast('/').substringBefore('?'))
                 put("url", media.url)
