@@ -149,7 +149,7 @@ private func uploadComposerParseMedia(
     try await ParseMediaUploader.uploadAll(submittedMedia) { progress in
         await onProgress(
             min(max(progress.overallFraction * 0.82, 0), 0.82),
-            progress.message.hasPrefix("Video exceeds") ? progress.message : "\(messagePrefix) (\(Int(progress.fileFraction * 100))%)"
+            progress.message.hasPrefix("Video exceeds") ? progress.message : "\(progress.message.hasPrefix("Uploading") ? messagePrefix : progress.message) (\(Int(progress.fileFraction * 100))%)"
         )
     }
 }

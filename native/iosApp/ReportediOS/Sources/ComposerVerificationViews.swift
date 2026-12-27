@@ -193,10 +193,7 @@ extension ComposerScreen {
         .padding(.horizontal, usesTabletSubmitMetrics ? 16 : 20)
         .padding(.top, usesTabletSubmitMetrics ? 12 : 8)
         .padding(.bottom, usesTabletSubmitMetrics ? 16 : 20)
-        .background(.regularMaterial)
-        .overlay(alignment: .top) {
-            Divider()
-        }
+        .background(Color(.systemBackground))
     }
 
     var horizontalUnsafeAreaWidth: CGFloat {

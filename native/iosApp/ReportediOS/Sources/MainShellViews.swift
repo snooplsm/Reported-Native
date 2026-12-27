@@ -77,6 +77,7 @@ struct MainShellView: View {
     @State private var reportClearRequest = 0
     @State private var reportVoiceAssistRequest = 0
     @State private var reportSubmitBarVisible = false
+    @State private var toolbarScrollOffset: CGFloat = 0
     @State private var submittedSnackbarObjectId: String?
     @State private var pendingOpenReportObjectId: String?
     @State private var systemNotice = RemoteConfigOverrides.shared.systemNotice
@@ -86,7 +87,10 @@ struct MainShellView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            shellContent(proxy: proxy)
+            GeometryReader { fullScreen in
+                shellContent(proxy: fullScreen, statusBarHeight: proxy.safeAreaInsets.top)
+            }
+            .ignoresSafeArea(.container, edges: .top)
         }
         .environment(\.reportedAvatarURL, sessionViewModel.state.session?.avatarUrl)
         .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
@@ -102,6 +106,7 @@ struct MainShellView: View {
             logScreenView(selection.analyticsName)
         }
         .onChange(of: selection) { _, destination in
+            toolbarScrollOffset = 0
             logScreenView(destination.analyticsName)
         }
         .onChange(of: sharedMediaImportId) { _, importId in
@@ -121,7 +126,7 @@ struct MainShellView: View {
         }
     }
 
-    private func shellContent(proxy: GeometryProxy) -> some View {
+    private func shellContent(proxy: GeometryProxy, statusBarHeight: CGFloat) -> some View {
         let isLandscape = currentInterfaceIsLandscape(fallbackSize: proxy.size)
         let reportOwnsToolbar = selection == .report && isLandscape
         let usesTabletToolbarActions = UIDevice.current.userInterfaceIdiom == .pad || min(proxy.size.width, proxy.size.height) >= 700
@@ -136,10 +141,12 @@ struct MainShellView: View {
             } : nil) { destination in
                 select(destination)
             }
+            .padding(.top, statusBarHeight)
             .frame(width: drawerWidth)
 
             mainPanel(
                 size: proxy.size,
+                statusBarHeight: statusBarHeight,
                 reportOwnsToolbar: reportOwnsToolbar,
                 profileLogoutUsesToolbar: profileLogoutUsesToolbar
             )
@@ -171,13 +178,22 @@ struct MainShellView: View {
 
     private func mainPanel(
         size: CGSize,
+        statusBarHeight: CGFloat,
         reportOwnsToolbar: Bool,
         profileLogoutUsesToolbar: Bool
     ) -> some View {
-        VStack(spacing: 0) {
+        destinationContent(
+            reportOwnsToolbar: reportOwnsToolbar,
+            profileLogoutUsesToolbar: profileLogoutUsesToolbar
+        )
+        .modifier(ReportedToolbarScrollObserver(offset: $toolbarScrollOffset))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
+          VStack(spacing: 0) {
             shellToolbar(
                 reportOwnsToolbar: reportOwnsToolbar,
-                profileLogoutUsesToolbar: profileLogoutUsesToolbar
+                profileLogoutUsesToolbar: profileLogoutUsesToolbar,
+                statusBarHeight: statusBarHeight
             )
             if readOnly {
                 Text(RemoteConfigOverrides.shared.readOnlyMessage)
@@ -196,11 +212,7 @@ struct MainShellView: View {
                 .padding(.bottom, 8)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-            destinationContent(
-                reportOwnsToolbar: reportOwnsToolbar,
-                profileLogoutUsesToolbar: profileLogoutUsesToolbar
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
         }
         .frame(width: size.width, height: size.height)
         .background(Color(.systemBackground))
@@ -226,16 +238,21 @@ struct MainShellView: View {
     }
 
     @ViewBuilder
-    private func shellToolbar(reportOwnsToolbar: Bool, profileLogoutUsesToolbar: Bool) -> some View {
+    private func shellToolbar(reportOwnsToolbar: Bool, profileLogoutUsesToolbar: Bool, statusBarHeight: CGFloat) -> some View {
         if !reportOwnsToolbar {
             MainShellToolbar(
                 title: selection.title,
+                statusBarHeight: statusBarHeight,
+                taperExtension: toolbarScrollOffset,
+                backgroundColor: Color(selection == .reports ? .systemGroupedBackground : .systemBackground),
                 showClear: selection == .report && reportHasDraftContent,
                 trailingActionTitle: profileLogoutUsesToolbar ? "Logout" : nil,
                 trailingAction: profileLogoutUsesToolbar ? { showLogoutConfirmation = true } : nil,
                 onMenuTapped: { toggleNavigation() },
                 onClear: { reportClearRequest += 1 }
             )
+        } else {
+            Color.clear.frame(height: statusBarHeight)
         }
     }
 
@@ -407,6 +424,9 @@ extension MainShellDestination {
 
 struct MainShellToolbar: View {
     let title: String
+    var statusBarHeight: CGFloat = 0
+    var taperExtension: CGFloat = 0
+    var backgroundColor = Color(.systemBackground)
     var showClear = false
     var compact = false
     var onVoiceAssist: (() -> Void)? = nil
@@ -433,7 +453,7 @@ struct MainShellToolbar: View {
             Spacer()
 
             Text(reportedLocalized(title))
-                .font(.system(size: compact ? 20 : 24, weight: .regular))
+                .font(.system(size: compact ? 20 : 24, weight: .semibold))
                 .lineLimit(1)
                 .overlay(alignment: .trailing) {
                     if let onVoiceAssist {
@@ -468,7 +488,8 @@ struct MainShellToolbar: View {
         }
         .padding(.horizontal, compact ? 8 : 20)
         .padding(.vertical, compact ? 6 : 12)
-        .modifier(ReportedToolbarGlass())
+        .padding(.top, statusBarHeight)
+        .modifier(ReportedToolbarGlass(taperExtension: taperExtension, backgroundColor: backgroundColor))
     }
 }
 
@@ -870,21 +891,61 @@ struct ShellMenuIcon: View {
     }
 }
 
-struct ReportedToolbarGlass: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+private struct ReportedToolbarScrollObserver: ViewModifier {
+    @Binding var offset: CGFloat
 
     @ViewBuilder
     func body(content: Self.Content) -> some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            content.background {
-                Rectangle().fill(.clear)
-                    .glassEffect(.regular, in: Rectangle())
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), 30)
+            } action: { _, value in
+                offset = value
             }
         } else {
-            content.background(Color(.systemBackground))
+            content
         }
     }
 }
+
+struct ReportedToolbarGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let taperExtension: CGFloat
+    let backgroundColor: Color
+
+    func body(content: Self.Content) -> some View {
+        content.background {
+            if reduceTransparency || taperExtension <= 0 {
+                backgroundColor
+            } else {
+                GeometryReader { geometry in
+                    let height = geometry.size.height + taperExtension
+                    let start = max(0, (geometry.size.height - 8) / height)
+                    let span = 1 - start
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .frame(height: height)
+                        .mask {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: start),
+                                    .init(color: .black.opacity(0.84), location: start + span * 0.25),
+                                    .init(color: .black.opacity(0.5), location: start + span * 0.5),
+                                    .init(color: .black.opacity(0.16), location: start + span * 0.75),
+                                    .init(color: .clear, location: 1)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 
 struct ReportedAIButtonGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency

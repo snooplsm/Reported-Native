@@ -10,6 +10,12 @@ final class ReportsViewModel: ObservableObject, UdfStore {
     @Published private(set) var state = ReportsState()
     private var activeFilter: ReportFilter?
 
+    private func displayError(_ operation: String, _ error: Error) -> String {
+        let failure = ReportHistoryErrors.shared.describe(operation: operation, technicalDescription: error.localizedDescription)
+        print("ReportedHistory: operation=\(operation) reason=\(failure.reason)")
+        return reportedLocalized(failure.message)
+    }
+
     var reports: [ReportSummary] { state.reports }
     var reportDetails: [String: ReportSummary] { state.reportDetails }
     var detailLoadingIds: Set<String> { state.detailLoadingIds }
@@ -126,7 +132,7 @@ final class ReportsViewModel: ObservableObject, UdfStore {
                 state.loading = false
                 state.loadingMore = false
             } catch {
-                state.error = error.localizedDescription
+                state.error = displayError("load", error)
                 state.loading = false
                 state.loadingMore = false
             }
@@ -147,7 +153,7 @@ final class ReportsViewModel: ObservableObject, UdfStore {
                 state.reportDetails[objectId] = detail
                 state.detailLoadingIds.remove(objectId)
             } catch {
-                state.error = error.localizedDescription
+                state.error = displayError("detail", error)
                 state.detailLoadingIds.remove(objectId)
             }
         }
@@ -174,7 +180,7 @@ final class ReportsViewModel: ObservableObject, UdfStore {
                 state.nextSkip = Int32(state.reports.count)
                 state.loading = false
             } catch {
-                state.error = error.localizedDescription
+                state.error = displayError("detail", error)
                 state.detailLoadingIds.remove(objectId)
                 state.loading = false
             }
@@ -194,7 +200,7 @@ final class ReportsViewModel: ObservableObject, UdfStore {
                 state.detailLoadingIds.remove(report.objectId)
                 state.deletingReportKeys.remove(key)
             } catch {
-                state.error = error.localizedDescription
+                state.error = displayError("delete", error)
                 state.deletingReportKeys.remove(key)
             }
         }
