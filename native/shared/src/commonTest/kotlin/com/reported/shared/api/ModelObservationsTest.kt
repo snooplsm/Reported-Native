@@ -8,6 +8,23 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class ModelObservationsTest {
+    @Test fun videoUrlsUseStringsForBothMobilePlatforms() {
+        val command = SubmitReportCommand(plate="TEST", plateRegion="NY", description="", notes="",
+            address="NY", complaintIds=listOf("blocked_crosswalk"), mediaFiles=listOf(
+                SubmitReportMediaFile("https://example.com/first.mov", isVideo=true),
+                SubmitReportMediaFile("https://example.com/photo.jpg"),
+                SubmitReportMediaFile("https://example.com/second.mp4", isVideo=true)))
+        for (platform in listOf("android", "ios")) {
+            val body = buildParseSubmissionBody(command, UserSession(), platform, 1)
+            assertEquals(JsonPrimitive("https://example.com/first.mov"), body.getValue("videoData0"))
+            assertEquals(JsonPrimitive("https://example.com/second.mp4"), body.getValue("videoData1"))
+            val photo = body.getValue("photoData0").jsonObject
+            assertEquals(JsonPrimitive("File"), photo.getValue("__type"))
+            assertEquals(JsonPrimitive("https://example.com/photo.jpg"), photo.getValue("url"))
+            assertFalse(body.containsKey("photoData1"))
+        }
+    }
+
     @Test fun photoIndicesIgnoreVideosAndThresholdIsInclusive() {
         val command = SubmitReportCommand(plate="ABC123",plateRegion="NY",description="",notes="",
             address="NY",complaintIds=listOf("blocked_crosswalk"),mediaFiles=listOf(
@@ -17,6 +34,7 @@ class ModelObservationsTest {
                     blockedCrosswalkConfidence=.72,modelVersion="test-model")))
         val body=buildParseSubmissionBody(command,UserSession(),"test",1)
         assertFalse(body.containsKey("model_observations"))
+        assertEquals(JsonPrimitive("https://example.com/video.mp4"), body.getValue("videoData0"))
         val observations=Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(com.reported.shared.reports.ReviewObservation.serializer()),reviewObservations(command.mediaFiles)).jsonArray
         assertEquals(1,observations.size)
         val item=observations[0].jsonObject
